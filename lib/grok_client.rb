@@ -1,0 +1,76 @@
+require 'httparty'
+
+class GrokClient
+  BASE_URL = 'https://api.x.ai/v1/'
+
+  def initialize
+    @api_key = ENV['GROK_API_KEY']
+    raise "Missing Grok API key" unless @api_key
+  end
+
+  def analyze_market(data)
+    prompt = build_prompt(data)
+    response = HTTParty.post(
+      "#{BASE_URL}chat/completions",
+      body: {
+        model: "grok-2-1212",
+        messages: [{ role: 'user', content: prompt }],
+        max_tokens: 150
+      }.to_json,
+      headers: {
+        'Authorization' => "Bearer #{@api_key}",
+        'Content-Type' => 'application/json'
+      }
+    )
+
+    if response.success?
+      signals = parse_response(response.parsed_response, data.keys)
+      log_decision(prompt, response.parsed_response, signals)
+      signals
+    else
+      raise "Grok API error: #{response.code} - #{response.body}"
+    end
+  rescue StandardError => e
+    puts "Grok API failed: #{e.message}"
+    log_decision(prompt, { error: e.message }, data.keys.map { |pair| [pair, 'hold'] }.to_h) if prompt
+    data.keys.map { |pair| [pair, 'hold'] }.to_h
+  end
+
+  private
+
+  def build_prompt(data)
+    data_str = data.map do |pair, info|
+      trend = info[:trend]
+      volatility = info[:volatility]
+      current_price = info[:current_price]
+      positions = info[:positions]
+      position_str = positions ? "\nPositions:\n" + positions.map { |p| "Bought #{p[:amount]} at #{p[:entry_price]} on #{p[:entry_time]}" }.join("\n") : ""
+      "#{pair}: Trend (last 80 min): #{trend}%, Volatility: #{volatility}%, Current Price: #{current_price}#{position_str}"
+    end.join("\n")
+
+    "Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:\n\n#{data_str}"
+  end
+
+  def parse_response(response, pairs)
+    content = response['choices']&.first&.dig('message', 'content')&.strip || ''
+    signals = {}
+    content.split(',').each do |pair_signal|
+      pair, signal = pair_signal.split(':').map(&:strip)
+      signals[pair] = signal&.downcase if pair && signal && pairs.include?(pair)
+    end
+    pairs.each { |pair| signals[pair] ||= 'hold' }
+    signals
+  end
+
+  def log_decision(prompt, response, signals)
+    timestamp = Time.now.utc.strftime('%Y-%m-%d %H:%M:%S')
+    log_entry = <<~LOG
+      [#{timestamp}]
+      Prompt: #{prompt}
+      Response: #{response['choices']&.first&.dig('message', 'content') || 'N/A'}
+      Signals: #{signals.to_json}
+      ---
+    LOG
+    File.open('logs/grok_decisions.log', 'a') { |f| f.puts log_entry }
+  end
+end

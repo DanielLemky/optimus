@@ -1,0 +1,14 @@
+watchlist:
+  - BTC-USDT
+  - ETH-USDT
+  - XRP-USDT
+risk:
+  profit_target: 2.0
+  stop_loss_short: -1.0
+  stop_loss_long: -2.0
+  volatility_threshold: 0.2
+trade:
+  amounts:
+    BTC-USDT: 0.0001  # ~$6 at $60k
+    ETH-USDT: 0.002   # ~$5 at $2.5k
+    XRP-USDT: 2.0     # ~$5.60 at $2.80

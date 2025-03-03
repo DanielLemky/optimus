@@ -1,0 +1,284 @@
+
+[2025-03-03 05:32:46]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.22%, Volatility: 0.51%, Current Price: 93026.9
+ETH-USDT: Trend (last 80 min): 0.25%, Volatility: 0.73%, Current Price: 2445.58
+XRP-USDT: Trend (last 80 min): 0.43%, Volatility: 1.13%, Current Price: 2.8074
+Response: N/A
+Signals: {"BTC-USDT":"hold","ETH-USDT":"hold","XRP-USDT":"hold"}
+---
+[2025-03-03 05:33:39]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.2%, Volatility: 0.51%, Current Price: 93013.7
+ETH-USDT: Trend (last 80 min): 0.2%, Volatility: 0.73%, Current Price: 2444.58
+XRP-USDT: Trend (last 80 min): 0.33%, Volatility: 1.13%, Current Price: 2.80657
+Response: BTC-USDT: hold, ETH-USDT: hold, XRP-USDT: hold
+Signals: {"BTC-USDT":"hold","ETH-USDT":"hold","XRP-USDT":"hold"}
+---
+[2025-03-03 05:34:39]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.33%, Volatility: 0.51%, Current Price: 93049.5
+Positions:
+
+ETH-USDT: Trend (last 80 min): 0.3%, Volatility: 0.73%, Current Price: 2446.14
+Positions:
+
+XRP-USDT: Trend (last 80 min): 0.61%, Volatility: 1.13%, Current Price: 2.80916
+Positions:
+
+Response: BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell
+Signals: {"BTC-USDT":"buy","ETH-USDT":"hold","XRP-USDT":"sell"}
+---
+[2025-03-03 05:36:39]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.36%, Volatility: 0.51%, Current Price: 93075.7
+ETH-USDT: Trend (last 80 min): 0.24%, Volatility: 0.73%, Current Price: 2446.89
+XRP-USDT: Trend (last 80 min): 0.51%, Volatility: 1.13%, Current Price: 2.80917
+Response: BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell
+Signals: {"BTC-USDT":"buy","ETH-USDT":"hold","XRP-USDT":"sell"}
+---
+[2025-03-03 05:37:39]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.42%, Volatility: 0.56%, Current Price: 93125.7
+Positions:
+Bought 0.0001 at 93075.7 on 2025-03-03 05:36:40
+ETH-USDT: Trend (last 80 min): 0.23%, Volatility: 0.73%, Current Price: 2447.57
+Positions:
+
+XRP-USDT: Trend (last 80 min): 0.58%, Volatility: 1.13%, Current Price: 2.8122
+Positions:
+
+Response: BTC-USDT: hold, ETH-USDT: buy, XRP-USDT: buy
+Signals: {"BTC-USDT":"hold","ETH-USDT":"buy","XRP-USDT":"buy"}
+---
+[2025-03-03 05:38:38]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.49%, Volatility: 0.6%, Current Price: 93161.9
+Positions:
+Bought 0.0001 at 93075.7 on 2025-03-03 05:36:40
+ETH-USDT: Trend (last 80 min): 0.23%, Volatility: 0.73%, Current Price: 2446.49
+Positions:
+Bought 0.002 at 2447.57 on 2025-03-03 05:37:39
+XRP-USDT: Trend (last 80 min): 0.68%, Volatility: 1.13%, Current Price: 2.81218
+Positions:
+Bought 2.0 at 2.8122 on 2025-03-03 05:37:39
+Response: BTC-USDT: hold, ETH-USDT: sell, XRP-USDT: hold
+Signals: {"BTC-USDT":"hold","ETH-USDT":"sell","XRP-USDT":"hold"}
+---
+[2025-03-03 05:41:26]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.39%, Volatility: 0.65%, Current Price: 93163.2
+ETH-USDT: Trend (last 80 min): 0.09%, Volatility: 0.73%, Current Price: 2444.43
+XRP-USDT: Trend (last 80 min): 0.39%, Volatility: 1.13%, Current Price: 2.81189
+Response: BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell
+Signals: {"BTC-USDT":"buy","ETH-USDT":"hold","XRP-USDT":"sell"}
+---
+[2025-03-03 05:42:27]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.54%, Volatility: 0.65%, Current Price: 93174.7
+Positions:
+Bought 0.0001 at 93163.2 on 2025-03-03 05:41:26
+ETH-USDT: Trend (last 80 min): 0.18%, Volatility: 0.73%, Current Price: 2443.89
+XRP-USDT: Trend (last 80 min): 0.49%, Volatility: 1.13%, Current Price: 2.80906
+Response: BTC-USDT: hold, ETH-USDT: hold, XRP-USDT: hold
+Signals: {"BTC-USDT":"hold","ETH-USDT":"hold","XRP-USDT":"hold"}
+---
+[2025-03-03 05:43:26]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.51%, Volatility: 0.67%, Current Price: 93211.9
+Positions:
+Bought 0.0001 at 93163.2 on 2025-03-03 05:41:26
+ETH-USDT: Trend (last 80 min): 0.16%, Volatility: 0.73%, Current Price: 2445.13
+XRP-USDT: Trend (last 80 min): 0.42%, Volatility: 1.13%, Current Price: 2.81293
+Response: BTC-USDT: hold, ETH-USDT: hold, XRP-USDT: hold
+Signals: {"BTC-USDT":"hold","ETH-USDT":"hold","XRP-USDT":"hold"}
+---
+[2025-03-03 05:44:26]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.6%, Volatility: 0.7%, Current Price: 93263.0
+Positions:
+Bought 0.0001 at 93163.2 on 2025-03-03 05:41:26
+ETH-USDT: Trend (last 80 min): 0.27%, Volatility: 0.73%, Current Price: 2446.86
+XRP-USDT: Trend (last 80 min): 0.38%, Volatility: 1.13%, Current Price: 2.81431
+Response: BTC-USDT: hold, ETH-USDT: hold, XRP-USDT: hold
+Signals: {"BTC-USDT":"hold","ETH-USDT":"hold","XRP-USDT":"hold"}
+---
+[2025-03-03 05:45:26]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.59%, Volatility: 0.72%, Current Price: 93278.0
+Positions:
+Bought 0.0001 at 93163.2 on 2025-03-03 05:41:26
+ETH-USDT: Trend (last 80 min): 0.23%, Volatility: 0.73%, Current Price: 2445.68
+XRP-USDT: Trend (last 80 min): 0.48%, Volatility: 1.13%, Current Price: 2.814
+Response: BTC-USDT: hold, ETH-USDT: hold, XRP-USDT: hold
+Signals: {"BTC-USDT":"hold","ETH-USDT":"hold","XRP-USDT":"hold"}
+---
+[2025-03-03 05:46:42]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.67%, Volatility: 0.76%, Current Price: 93316.0
+ETH-USDT: Trend (last 80 min): 0.32%, Volatility: 0.73%, Current Price: 2446.29
+XRP-USDT: Trend (last 80 min): 0.68%, Volatility: 1.13%, Current Price: 2.81589
+Response: BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell
+Signals: {"BTC-USDT":"buy","ETH-USDT":"hold","XRP-USDT":"sell"}
+---
+[2025-03-03 05:47:38]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.63%, Volatility: 0.74%, Current Price: 93243.7
+ETH-USDT: Trend (last 80 min): 0.33%, Volatility: 0.73%, Current Price: 2446.19
+XRP-USDT: Trend (last 80 min): 0.69%, Volatility: 1.13%, Current Price: 2.81579
+Response: BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell
+Signals: {"BTC-USDT":"buy","ETH-USDT":"hold","XRP-USDT":"sell"}
+---
+[2025-03-03 05:48:38]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.73%, Volatility: 0.77%, Current Price: 93325.5
+Positions:
+Bought 0.0001 at 93243.7 on 2025-03-03 05:47:39
+ETH-USDT: Trend (last 80 min): 0.4%, Volatility: 0.73%, Current Price: 2448.56
+XRP-USDT: Trend (last 80 min): 0.72%, Volatility: 1.13%, Current Price: 2.81778
+Response: BTC-USDT: hold, ETH-USDT: hold, XRP-USDT: buy
+Signals: {"BTC-USDT":"hold","ETH-USDT":"hold","XRP-USDT":"buy"}
+---
+[2025-03-03 05:49:38]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.67%, Volatility: 0.79%, Current Price: 93327.6
+Positions:
+Bought 0.0001 at 93243.7 on 2025-03-03 05:47:39
+ETH-USDT: Trend (last 80 min): 0.47%, Volatility: 0.73%, Current Price: 2450.21
+XRP-USDT: Trend (last 80 min): 0.83%, Volatility: 1.13%, Current Price: 2.81904
+Positions:
+Bought 2.0 at 2.81778 on 2025-03-03 05:48:38
+Response: BTC-USDT: hold, ETH-USDT: buy, XRP-USDT: sell
+Signals: {"BTC-USDT":"hold","ETH-USDT":"buy","XRP-USDT":"sell"}
+---
+[2025-03-03 05:50:38]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.6%, Volatility: 0.79%, Current Price: 93313.7
+Positions:
+Bought 0.0001 at 93243.7 on 2025-03-03 05:47:39
+ETH-USDT: Trend (last 80 min): 0.39%, Volatility: 0.73%, Current Price: 2449.61
+Positions:
+Bought 0.002 at 2450.21 on 2025-03-03 05:49:38
+XRP-USDT: Trend (last 80 min): 0.76%, Volatility: 1.13%, Current Price: 2.81554
+Response: BTC-USDT: hold, ETH-USDT: sell, XRP-USDT: buy
+Signals: {"BTC-USDT":"hold","ETH-USDT":"sell","XRP-USDT":"buy"}
+---
+[2025-03-03 05:51:08]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.63%, Volatility: 0.79%, Current Price: 93304.1
+ETH-USDT: Trend (last 80 min): 0.49%, Volatility: 0.73%, Current Price: 2449.28
+XRP-USDT: Trend (last 80 min): 0.81%, Volatility: 1.13%, Current Price: 2.81504
+Response: BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell
+Signals: {"BTC-USDT":"buy","ETH-USDT":"hold","XRP-USDT":"sell"}
+---
+[2025-03-03 05:52:08]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.56%, Volatility: 0.79%, Current Price: 93281.3
+Positions:
+Bought 0.0001 at 93304.1 on 2025-03-03 05:51:09
+ETH-USDT: Trend (last 80 min): 0.45%, Volatility: 0.73%, Current Price: 2450.09
+XRP-USDT: Trend (last 80 min): 0.59%, Volatility: 1.13%, Current Price: 2.81606
+Response: BTC-USDT: hold, ETH-USDT: hold, XRP-USDT: buy
+Signals: {"BTC-USDT":"hold","ETH-USDT":"hold","XRP-USDT":"buy"}
+---
+[2025-03-03 05:53:09]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.61%, Volatility: 0.79%, Current Price: 93250.4
+Positions:
+Bought 0.0001 at 93304.1 on 2025-03-03 05:51:09
+ETH-USDT: Trend (last 80 min): 0.45%, Volatility: 0.73%, Current Price: 2448.97
+XRP-USDT: Trend (last 80 min): 0.64%, Volatility: 1.13%, Current Price: 2.81453
+Positions:
+Bought 2.0 at 2.81606 on 2025-03-03 05:52:09
+Response: BTC-USDT: hold, ETH-USDT: buy, XRP-USDT: sell
+Signals: {"BTC-USDT":"hold","ETH-USDT":"buy","XRP-USDT":"sell"}
+---
+[2025-03-03 05:54:08]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.63%, Volatility: 0.79%, Current Price: 93202.5
+Positions:
+Bought 0.0001 at 93304.1 on 2025-03-03 05:51:09
+ETH-USDT: Trend (last 80 min): 0.45%, Volatility: 0.73%, Current Price: 2447.46
+Positions:
+Bought 0.002 at 2448.97 on 2025-03-03 05:53:09
+XRP-USDT: Trend (last 80 min): 0.72%, Volatility: 1.13%, Current Price: 2.81061
+Response: BTC-USDT: hold, ETH-USDT: hold, XRP-USDT: buy
+Signals: {"BTC-USDT":"hold","ETH-USDT":"hold","XRP-USDT":"buy"}
+---
+[2025-03-03 05:55:08]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.62%, Volatility: 0.79%, Current Price: 93208.9
+Positions:
+Bought 0.0001 at 93304.1 on 2025-03-03 05:51:09
+ETH-USDT: Trend (last 80 min): 0.52%, Volatility: 0.73%, Current Price: 2449.01
+Positions:
+Bought 0.002 at 2448.97 on 2025-03-03 05:53:09
+XRP-USDT: Trend (last 80 min): 0.69%, Volatility: 1.13%, Current Price: 2.81146
+Positions:
+Bought 2.0 at 2.81061 on 2025-03-03 05:54:09
+Response: BTC-USDT: hold, ETH-USDT: hold, XRP-USDT: hold
+Signals: {"BTC-USDT":"hold","ETH-USDT":"hold","XRP-USDT":"hold"}
+---
+[2025-03-03 05:56:08]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): 0.59%, Volatility: 0.79%, Current Price: 93195.4
+Positions:
+Bought 0.0001 at 93304.1 on 2025-03-03 05:51:09
+ETH-USDT: Trend (last 80 min): 0.4%, Volatility: 0.65%, Current Price: 2447.87
+Positions:
+Bought 0.002 at 2448.97 on 2025-03-03 05:53:09
+XRP-USDT: Trend (last 80 min): 0.75%, Volatility: 1.13%, Current Price: 2.81264
+Positions:
+Bought 2.0 at 2.81061 on 2025-03-03 05:54:09
+Response: BTC-USDT: hold, ETH-USDT: hold, XRP-USDT: hold
+Signals: {"BTC-USDT":"hold","ETH-USDT":"hold","XRP-USDT":"hold"}
+---
+[2025-03-03 06:42:01]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): -0.85%, Volatility: 1.32%, Current Price: 92118.9
+ETH-USDT: Trend (last 80 min): -2.56%, Volatility: 2.75%, Current Price: 2388.58
+XRP-USDT: Trend (last 80 min): -3.52%, Volatility: 4.5%, Current Price: 2.70742
+Response: BTC-USDT: hold, ETH-USDT: sell, XRP-USDT: sell
+Signals: {"BTC-USDT":"hold","ETH-USDT":"sell","XRP-USDT":"sell"}
+---
+[2025-03-03 06:43:01]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): -0.8%, Volatility: 1.32%, Current Price: 92175.4
+ETH-USDT: Trend (last 80 min): -2.52%, Volatility: 2.75%, Current Price: 2390.55
+XRP-USDT: Trend (last 80 min): -3.39%, Volatility: 4.5%, Current Price: 2.71684
+Response: BTC-USDT: hold, ETH-USDT: sell, XRP-USDT: sell
+Signals: {"BTC-USDT":"hold","ETH-USDT":"sell","XRP-USDT":"sell"}
+---
+[2025-03-03 06:44:01]
+Prompt: Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:
+
+BTC-USDT: Trend (last 80 min): -0.93%, Volatility: 1.38%, Current Price: 92069.4
+ETH-USDT: Trend (last 80 min): -2.52%, Volatility: 2.75%, Current Price: 2389.52
+XRP-USDT: Trend (last 80 min): -3.25%, Volatility: 4.5%, Current Price: 2.71907
+Response: BTC-USDT: hold, ETH-USDT: sell, XRP-USDT: sell
+Signals: {"BTC-USDT":"hold","ETH-USDT":"sell","XRP-USDT":"sell"}
+---
