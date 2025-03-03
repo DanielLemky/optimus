@@ -35,23 +35,25 @@ class Optimus
         candles = @kucoin.get_candles(pair, @config["trade_settings"]["candle_interval"], @config["trade_settings"]["candle_count"])
         if candles.nil? || candles.empty?
           @logger.warning("No candle data for #{pair} - skipping")
-          pair_data[pair] = { trend: 0.0, volatility: 0.0, current_price: 0.0, candles: nil }
+          pair_data[pair] = { trend: 0.0, volatility: 0.0, current_price: 0.0, volume_change: 0.0, candles: nil }
         else
           prices = candles.map { |c| c[:close] }
+          volumes = candles.map { |c| c[:volume] }
           trend = ((prices.last - prices.first) / prices.first * 100).round(2)
           volatility = ((prices.max - prices.min) / prices.min * 100).round(2)
-          pair_data[pair] = { trend: trend, volatility: volatility, current_price: prices.last, candles: candles }
+          volume_change = ((volumes.last - volumes.first) / volumes.first * 100).round(2) rescue 0.0
+          pair_data[pair] = { trend: trend, volatility: volatility, current_price: prices.last, volume_change: volume_change, candles: candles }
         end
       rescue StandardError => e
         @logger.error("Failed to fetch candles for #{pair}: #{e.message}")
-        pair_data[pair] = { trend: 0.0, volatility: 0.0, current_price: 0.0, candles: nil }
+        pair_data[pair] = { trend: 0.0, volatility: 0.0, current_price: 0.0, volume_change: 0.0, candles: nil }
       end
     end
 
     # Build data with filtered positions for Grok prompt
     data = {}
     @config["pairs"].keys.each do |pair|
-      data[pair] = pair_data[pair].slice(:trend, :volatility, :current_price) || { trend: 0.0, volatility: 0.0, current_price: 0.0 }
+      data[pair] = pair_data[pair].slice(:trend, :volatility, :current_price, :volume_change) || { trend: 0.0, volatility: 0.0, current_price: 0.0, volume_change: 0.0 }
       data[pair][:candles] = pair_data[pair][:candles]
       if @open_positions[pair].any?
         significant_positions = @open_positions[pair].select do |pos|
@@ -102,7 +104,8 @@ class Optimus
             @logger.positions("Updated positions after sell: #{@open_positions.inspect}")
           end
         end
-        @open_positions.delete(pair) if @open_positions[pair].empty?
+        # Reset to empty array if all positions sold, instead of deleting key
+        @open_positions[pair] = [] if @open_positions[pair].empty?
         save_positions if @open_positions[pair].empty?
       end
     end
@@ -121,10 +124,11 @@ class Optimus
       0.0
     end
     age_hours = (Time.now - position[:time]) / 3600
-    stop_loss = age_hours < 24 ? @config['risk']['stop_loss_short'] : @config['risk']['stop_loss_long']
+    stop_loss = age_hours < 24 ? @config['risk']['stop_loss_short'].to_f : @config['risk']['stop_loss_long'].to_f
+    profit_target = @config['risk']['profit_target'].to_f
 
     signal == 'sell' ||
-    profit_percent >= @config['risk']['profit_target'] ||
+    profit_percent >= profit_target ||
     profit_percent <= stop_loss
   end
 

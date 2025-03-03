@@ -42,14 +42,13 @@ class GrokClient
   def build_prompt(data)
     candle_count = @config['trade_settings']['candle_count']
     interval = @config['trade_settings']['candle_interval']
-    # Convert interval to minutes (e.g., "1min" -> 1, "5min" -> 5)
     interval_minutes = case interval
                        when "1min" then 1
                        when "5min" then 5
                        when "15min" then 15
                        when "30min" then 30
                        when "1hour" then 60
-                       else 1  # Default to 1 minute if unrecognized
+                       else 1
                        end
     total_minutes = candle_count * interval_minutes
 
@@ -57,6 +56,7 @@ class GrokClient
       trend = info[:trend]
       volatility = info[:volatility]
       current_price = info[:current_price]
+      volume_change = info[:volume_change]  # New volume data
       positions = info[:positions]
       position_str = if positions
         "\nPositions:\n" + positions.map do |p|
@@ -66,10 +66,10 @@ class GrokClient
       else
         ""
       end
-      "#{pair}: Trend (last #{total_minutes} min): #{trend}%, Volatility: #{volatility}%, Current Price: #{current_price}#{position_str}"
+      "#{pair}: Trend (last #{total_minutes} min): #{trend}%, Volatility: #{volatility}%, Volume Change: #{volume_change}%, Current Price: #{current_price}#{position_str}"
     end.join("\n")
 
-    "Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:\n\n#{data_str}"
+    "Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on trend (% change), volatility (% range), volume change (%), current price, and position info (entry price, amount, entry time). Consider support and resistance levels from recent highs/lows, and volume swings as potential trade signals. Provide only the signals, no explanations:\n\n#{data_str}"
   end
 
   def parse_response(response, pairs)
