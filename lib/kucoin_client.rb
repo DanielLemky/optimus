@@ -29,7 +29,7 @@ class KucoinClient
 
   def place_order(pair, side, amount, price = nil)
     endpoint = "/api/v1/orders"
-    timestamp = (Time.now.to_f * 1000).to_i.to_s
+    timestamp = (Time.now.to_i * 1000).to_s
     params = {
       clientOid: "optimus-#{timestamp}",
       side: side,
@@ -54,54 +54,54 @@ class KucoinClient
     end
   end
 
-  def get_recent_orders(pair)
-    endpoint = "/api/v1/limit/orders"
-    timestamp = (Time.now.to_f * 1000).to_i.to_s
-    params = {
-      symbol: pair,
-      status: "done",
-      startAt: (Time.now - 24*60*60).to_i * 1000,
-      endAt: Time.now.to_i * 1000
-    }
+  def get_account_balances
+    endpoint = "/api/v1/accounts"
+    timestamp = (Time.now.to_i * 1000).to_s
+    params = {}  # No params needed for this endpoint
     headers = sign_request(endpoint, params, timestamp, "GET")
     response = HTTParty.get(
       "#{BASE_URL}#{endpoint}",
-      query: params,
       headers: headers
     )
     if response.success?
-      response.parsed_response["items"].map do |order|
+      response.parsed_response["data"].map do |account|
         {
-          "side" => order["side"],
-          "price" => order["price"] || (order["dealFunds"].to_f / order["dealSize"].to_f),
-          "size" => order["size"],
-          "time" => Time.at(order["createdAt"] / 1000).utc.to_s,
-          "status" => order["isActive"] ? "open" : "filled"
+          currency: account["currency"],
+          available: account["available"].to_f,
+          holds: account["holds"].to_f
         }
       end
     else
-      raise "Failed to fetch orders: #{response.code} - #{response.body}"
+      raise "Failed to fetch balances: #{response.code} - #{response.body}"
     end
+  end
 
-    private
+  private
 
-    def sign_request(endpoint, params, timestamp, method = "POST")
-      method = method.upcase
-      str_to_sign = timestamp + method + endpoint + (method == "POST" ? params.to_json : params.to_query)
-      signature = Base64.strict_encode64(
-        OpenSSL::HMAC.digest("sha256", @api_secret, str_to_sign)
-      )
-      passphrase = Base64.strict_encode64(
-        OpenSSL::HMAC.digest("sha256", @api_secret, @api_passphrase)
-      )
-      {
-        "KC-API-KEY" => @api_key,
-        "KC-API-SIGN" => signature,
-        "KC-API-TIMESTAMP" => timestamp,
-        "KC-API-PASSPHRASE" => passphrase,
-        "KC-API-KEY-VERSION" => "2",
-        "Content-Type" => "application/json"
-      }
+  def sign_request(endpoint, params, timestamp, method = "POST")
+    method = method.upcase
+    if method == "POST"
+      # signature_string = timestamp.to_s+'POST'+'/api/v1/orders'+data
+      signature_string = timestamp + method + endpoint + params.to_json
+    else
+      signature_string = timestamp + method + endpoint
     end
+    hmac_sign = OpenSSL::HMAC.digest(
+      "sha256",
+      @api_secret.encode("utf-8"),
+      signature_string.encode("utf-8")
+    )
+    signing = Base64.encode64(hmac_sign)
+    passphrase = Base64.strict_encode64(
+      OpenSSL::HMAC.digest("sha256", @api_secret, @api_passphrase)
+    )
+    {
+      "KC-API-KEY" => @api_key,
+      "KC-API-SIGN" => signing,
+      "KC-API-TIMESTAMP" => timestamp,
+      "KC-API-PASSPHRASE" => passphrase,
+      "KC-API-KEY-VERSION" => "2",
+      "Content-Type" => "application/json"
+    }
   end
 end

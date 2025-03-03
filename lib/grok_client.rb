@@ -44,7 +44,14 @@ class GrokClient
       volatility = info[:volatility]
       current_price = info[:current_price]
       positions = info[:positions]
-      position_str = positions ? "\nPositions:\n" + positions.map { |p| "Bought #{p[:amount]} at #{p[:entry_price]} on #{p[:entry_time]}" }.join("\n") : ""
+      position_str = if positions
+        "\nPositions:\n" + positions.map do |p|
+          entry_price = p[:entry_price] || current_price  # Fallback to current price
+          "Bought #{p[:amount]} #{pair} at #{entry_price} on #{p[:entry_time]}"
+        end.join("\n")
+      else
+        ""
+      end
       "#{pair}: Trend (last 80 min): #{trend}%, Volatility: #{volatility}%, Current Price: #{current_price}#{position_str}"
     end.join("\n")
 
