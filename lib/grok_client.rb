@@ -5,6 +5,7 @@ class GrokClient
 
   def initialize
     @api_key = ENV['GROK_API_KEY']
+    @config = YAML.load_file('config/config.yml')  # Load config
     raise "Missing Grok API key" unless @api_key
   end
 
@@ -39,6 +40,7 @@ class GrokClient
   private
 
   def build_prompt(data)
+    candle_minutes = @config['trade_settings']['candle_count']  # Get candle count
     data_str = data.map do |pair, info|
       trend = info[:trend]
       volatility = info[:volatility]
@@ -46,13 +48,13 @@ class GrokClient
       positions = info[:positions]
       position_str = if positions
         "\nPositions:\n" + positions.map do |p|
-          entry_price = p[:entry_price] || current_price  # Fallback to current price
+          entry_price = p[:entry_price] || current_price
           "Bought #{p[:amount]} #{pair} at #{entry_price} on #{p[:entry_time]}"
         end.join("\n")
       else
         ""
       end
-      "#{pair}: Trend (last 80 min): #{trend}%, Volatility: #{volatility}%, Current Price: #{current_price}#{position_str}"
+      "#{pair}: Trend (last #{candle_minutes} min): #{trend}%, Volatility: #{volatility}%, Current Price: #{current_price}#{position_str}"
     end.join("\n")
 
     "Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on the trend (% change), volatility (% range), current price, and any position info (entry price, amount, entry time). Provide only the signals, no explanations:\n\n#{data_str}"
