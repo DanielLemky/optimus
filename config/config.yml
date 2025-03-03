@@ -1,14 +1,36 @@
-watchlist:
-  - BTC-USDT
-  - ETH-USDT
-  - XRP-USDT
+pairs:
+  BTC-USDT:
+    trade_amount: 0.0001
+  ETH-USDT:
+    trade_amount: 0.002
+  XRP-USDT:
+    trade_amount: 2.0
+  SOL-USDT:
+    trade_amount: 0.05
+  ADA-USDT:
+    trade_amount: 5.0
+  AVAX-USDT:
+    trade_amount: 0.15
+  LTC-USDT:
+    trade_amount: 0.06
+  XLM-USDT:
+    trade_amount: 25.0
+  DOGE-USDT:
+    trade_amount: 25.0
+  SHIB-USDT:
+    trade_amount: 200000
+  PEPE-USDT:
+    trade_amount: 2000000
+  FLOKI-USDT:
+    trade_amount: 25000
+  WIF-USDT:
+    trade_amount: 2.0
 risk:
-  profit_target: 2.0
+  profit_target: 2 granule0
   stop_loss_short: -1.0
   stop_loss_long: -2.0
-  volatility_threshold: 0.2
-trade:
-  amounts:
-    BTC-USDT: 0.0001  # ~$6 at $60k
-    ETH-USDT: 0.002   # ~$5 at $2.5k
-    XRP-USDT: 2.0     # ~$5.60 at $2.80
+  volatility_threshold: 0.05
+trade_settings:
+  frequency: 60
+  candle_count: 20
+  candle_interval: "1min"  # Configurable, defaults to 1-minute candles

@@ -17,8 +17,8 @@ class Optimus
   end
 
   def start
-    @logger.info("Optimus starting...")
-    @scheduler.every "1m", first_in: "0s" do
+    @logger.info("Optimus starting with trade frequency: #{@config['trade_settings']['frequency']}s")
+    @scheduler.every "#{@config['trade_settings']['frequency']}s", first_in: "0s" do
       analyze_all_pairs
     end
     @scheduler.join
@@ -32,7 +32,7 @@ class Optimus
     @config["pairs"].keys.each do |pair|
       @open_positions[pair] ||= []
       begin
-        candles = @kucoin.get_candles(pair, "1min", 80)
+        candles = @kucoin.get_candles(pair, @config["trade_settings"]["candle_interval"], @config["trade_settings"]["candle_count"])
         if candles.nil? || candles.empty?
           @logger.warning("No candle data for #{pair} - skipping")
           pair_data[pair] = { trend: 0.0, volatility: 0.0, current_price: 0.0, candles: nil }
@@ -147,7 +147,7 @@ class Optimus
       base_currency = pair.split("-").first
       balance = balances.find { |b| b[:currency] == base_currency }
       if balance && balance[:available] > 0
-        candles = @kucoin.get_candles(pair, "1min", 1)
+        candles = @kucoin.get_candles(pair, @config["trade_settings"]["candle_interval"], 1)
         current_price = candles&.first&.dig(:close) || 0.0
         position_value = balance[:available] * current_price
         if position_value >= 0.01
