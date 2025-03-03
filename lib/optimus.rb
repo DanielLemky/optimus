@@ -124,10 +124,10 @@ class Optimus
       0.0
     end
     age_hours = (Time.now - position[:time]) / 3600
-    stop_loss = age_hours < 24 ? @config['risk']['stop_loss_short'].to_f : @config['risk']['stop_loss_long'].to_f
-    profit_target = @config['risk']['profit_target'].to_f
+    stop_loss = age_hours < 24 ? @config["risk"]["stop_loss_short"].to_f : @config["risk"]["stop_loss_long"].to_f
+    profit_target = @config["risk"]["profit_target"].to_f
 
-    signal == 'sell' ||
+    signal == "sell" ||
     profit_percent >= profit_target ||
     profit_percent <= stop_loss
   end

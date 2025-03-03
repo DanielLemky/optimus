@@ -1,11 +1,11 @@
-require 'httparty'
+require "httparty"
 
 class GrokClient
-  BASE_URL = 'https://api.x.ai/v1/'
+  BASE_URL = "https://api.x.ai/v1/"
 
   def initialize
-    @api_key = ENV['GROK_API_KEY']
-    @config = YAML.load_file('config/config.yml')
+    @api_key = ENV["GROK_API_KEY"]
+    @config = YAML.load_file("config/config.yml")
     raise "Missing Grok API key" unless @api_key
   end
 
@@ -15,12 +15,12 @@ class GrokClient
       "#{BASE_URL}chat/completions",
       body: {
         model: "grok-2-1212",
-        messages: [{ role: 'user', content: prompt }],
+        messages: [ { role: "user", content: prompt } ],
         max_tokens: 150
       }.to_json,
       headers: {
-        'Authorization' => "Bearer #{@api_key}",
-        'Content-Type' => 'application/json'
+        "Authorization" => "Bearer #{@api_key}",
+        "Content-Type" => "application/json"
       }
     )
 
@@ -33,23 +33,23 @@ class GrokClient
     end
   rescue StandardError => e
     puts "Grok API failed: #{e.message}"
-    log_decision(prompt, { error: e.message }, data.keys.map { |pair| [pair, 'hold'] }.to_h) if prompt
-    data.keys.map { |pair| [pair, 'hold'] }.to_h
+    log_decision(prompt, { error: e.message }, data.keys.map { |pair| [ pair, "hold" ] }.to_h) if prompt
+    data.keys.map { |pair| [ pair, "hold" ] }.to_h
   end
 
   private
 
   def build_prompt(data)
-    candle_count = @config['trade_settings']['candle_count']
-    interval = @config['trade_settings']['candle_interval']
+    candle_count = @config["trade_settings"]["candle_count"]
+    interval = @config["trade_settings"]["candle_interval"]
     interval_minutes = case interval
-                       when "1min" then 1
-                       when "5min" then 5
-                       when "15min" then 15
-                       when "30min" then 30
-                       when "1hour" then 60
-                       else 1
-                       end
+    when "1min" then 1
+    when "5min" then 5
+    when "15min" then 15
+    when "30min" then 30
+    when "1hour" then 60
+    else 1
+    end
     total_minutes = candle_count * interval_minutes
 
     data_str = data.map do |pair, info|
@@ -70,22 +70,22 @@ class GrokClient
     end.join("\n")
 
     # Use the configurable prompt with data_str interpolated
-    @config['grok_settings']['prompt'] % { data_str: data_str }
+    @config["grok_settings"]["prompt"] % { data_str: data_str }
   end
 
   def parse_response(response, pairs)
-    content = response['choices']&.first&.dig('message', 'content')&.strip || ''
+    content = response["choices"]&.first&.dig("message", "content")&.strip || ""
     signals = {}
-    content.split(',').each do |pair_signal|
-      pair, signal = pair_signal.split(':').map(&:strip)
+    content.split(",").each do |pair_signal|
+      pair, signal = pair_signal.split(":").map(&:strip)
       signals[pair] = signal&.downcase if pair && signal && pairs.include?(pair)
     end
-    pairs.each { |pair| signals[pair] ||= 'hold' }
+    pairs.each { |pair| signals[pair] ||= "hold" }
     signals
   end
 
   def log_decision(prompt, response, signals)
-    timestamp = Time.now.utc.strftime('%Y-%m-%d %H:%M:%S')
+    timestamp = Time.now.utc.strftime("%Y-%m-%d %H:%M:%S")
     log_entry = <<~LOG
       [#{timestamp}]
       Prompt: #{prompt}
@@ -93,6 +93,6 @@ class GrokClient
       Signals: #{signals.to_json}
       ---
     LOG
-    File.open('logs/grok_decisions.log', 'a') { |f| f.puts log_entry }
+    File.open("logs/grok_decisions.log", "a") { |f| f.puts log_entry }
   end
 end
