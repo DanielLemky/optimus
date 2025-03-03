@@ -56,7 +56,7 @@ class GrokClient
       trend = info[:trend]
       volatility = info[:volatility]
       current_price = info[:current_price]
-      volume_change = info[:volume_change]  # New volume data
+      volume_change = info[:volume_change]
       positions = info[:positions]
       position_str = if positions
         "\nPositions:\n" + positions.map do |p|
@@ -69,7 +69,8 @@ class GrokClient
       "#{pair}: Trend (last #{total_minutes} min): #{trend}%, Volatility: #{volatility}%, Volume Change: #{volume_change}%, Current Price: #{current_price}#{position_str}"
     end.join("\n")
 
-    "Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on trend (% change), volatility (% range), volume change (%), current price, and position info (entry price, amount, entry time). Consider support and resistance levels from recent highs/lows, and volume swings as potential trade signals. Provide only the signals, no explanations:\n\n#{data_str}"
+    # Use the configurable prompt with data_str interpolated
+    @config['grok_settings']['prompt'] % { data_str: data_str }
   end
 
   def parse_response(response, pairs)

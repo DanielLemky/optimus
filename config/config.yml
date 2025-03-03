@@ -26,11 +26,13 @@ pairs:
   WIF-USDT:
     trade_amount: 2.0
 risk:
-  profit_target: 2 granule0
+  profit_target: 2.0
   stop_loss_short: -1.0
   stop_loss_long: -2.0
   volatility_threshold: 0.05
 trade_settings:
   frequency: 60
   candle_count: 20
-  candle_interval: "1min"  # Configurable, defaults to 1-minute candles
+  candle_interval: "1min"
+grok_settings:
+  prompt: "Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on trend (% change), volatility (% range), volume change (%), current price, and position info (entry price, amount, entry time). Consider support and resistance levels from recent highs/lows, and volume swings as potential trade signals. Provide only the signals, no explanations:\n\n%{data_str}"
