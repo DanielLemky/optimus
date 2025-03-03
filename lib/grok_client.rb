@@ -11,13 +11,14 @@ class GrokClient
 
   def analyze_market(data)
     prompt = build_prompt(data)
+    body = {
+      model: "grok-2-1212",
+      messages: [ { role: "user", content: prompt } ],
+      max_tokens: 150
+    }
     response = HTTParty.post(
       "#{BASE_URL}chat/completions",
-      body: {
-        model: "grok-2-1212",
-        messages: [ { role: "user", content: prompt } ],
-        max_tokens: 150
-      }.to_json,
+      body: body.to_json,
       headers: {
         "Authorization" => "Bearer #{@api_key}",
         "Content-Type" => "application/json"
@@ -69,8 +70,7 @@ class GrokClient
       "#{pair}: Trend (last #{total_minutes} min): #{trend}%, Volatility: #{volatility}%, Volume Change: #{volume_change}%, Current Price: #{current_price}#{position_str}"
     end.join("\n")
 
-    # Use the configurable prompt with data_str interpolated
-    @config["grok_settings"]["prompt"] % { data_str: data_str }
+    @config["grok_settings"]["prompt"].sub("%{data_str}", data_str)
   end
 
   def parse_response(response, pairs)
@@ -89,7 +89,7 @@ class GrokClient
     log_entry = <<~LOG
       [#{timestamp}]
       Prompt: #{prompt}
-      Response: #{response['choices']&.first&.dig('message', 'content') || 'N/A'}
+      Response: #{response["choices"]&.first&.dig("message", "content") || "N/A"}
       Signals: #{signals.to_json}
       ---
     LOG

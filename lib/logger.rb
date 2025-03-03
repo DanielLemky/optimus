@@ -1,7 +1,7 @@
 class Logger
   def initialize
     @base_path = "logs"
-    Dir.mkdir(@base_path) unless Dir.exist?(@base_path)  # Ensure logs directory exists
+    Dir.mkdir(@base_path) unless Dir.exist?(@base_path)
   end
 
   def info(message)
@@ -38,5 +38,11 @@ class Logger
     timestamp = Time.now.utc.strftime("%Y-%m-%d %H:%M:%S")
     puts "[#{timestamp}] POSITIONS: #{message}"
     File.open("#{@base_path}/positions.log", "a") { |f| f.puts "[#{timestamp}] #{message}" }
+  end
+
+  def account_value(value)
+    timestamp = Time.now.utc.strftime("%Y-%m-%d %H:%M:%S")
+    puts "[#{timestamp}] ACCOUNT VALUE: #{value} USDT"
+    File.open("#{@base_path}/account_value.log", "a") { |f| f.puts "[#{timestamp}] #{value}" }
   end
 end

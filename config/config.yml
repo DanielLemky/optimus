@@ -1,38 +1,38 @@
 pairs:
   BTC-USDT:
-    trade_amount: 0.0001
+    trade_amount: 0.0001  # ~$5 at $50k
   ETH-USDT:
-    trade_amount: 0.002
+    trade_amount: 0.002   # ~$5 at $2500
   XRP-USDT:
-    trade_amount: 2.0
+    trade_amount: 2.0     # ~$5 at $2.50
   SOL-USDT:
-    trade_amount: 0.05
+    trade_amount: 0.05    # ~$7 at $140
   ADA-USDT:
-    trade_amount: 5.0
+    trade_amount: 5.0     # ~$4 at $0.80
   AVAX-USDT:
-    trade_amount: 0.15
+    trade_amount: 0.15    # ~$5 at $33
   LTC-USDT:
-    trade_amount: 0.06
+    trade_amount: 0.06    # ~$5 at $83
   XLM-USDT:
-    trade_amount: 25.0
+    trade_amount: 25.0    # ~$7 at $0.28
   DOGE-USDT:
-    trade_amount: 25.0
+    trade_amount: 25.0    # ~$5 at $0.20
   SHIB-USDT:
-    trade_amount: 200000
+    trade_amount: 200000  # ~$2.50 at $0.0000125
   PEPE-USDT:
-    trade_amount: 2000000
+    trade_amount: 2000000 # ~$14 at $0.000007
   FLOKI-USDT:
-    trade_amount: 25000
+    trade_amount: 25000   # ~$2 at $0.00008
   WIF-USDT:
-    trade_amount: 2.0
+    trade_amount: 2.0     # ~$1.30 at $0.65
 risk:
-  profit_target: 2.0
-  stop_loss_short: -1.0
+  profit_target: 0.75
+  stop_loss_short: -0.5
   stop_loss_long: -2.0
-  volatility_threshold: 0.05
+  volatility_threshold: 0.2
 trade_settings:
-  frequency: 60
+  frequency: 120
   candle_count: 20
-  candle_interval: "1min"
+  candle_interval: "5min"
 grok_settings:
-  prompt: "Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use your own intelligence based on trend (% change), volatility (% range), volume change (%), current price, and position info (entry price, amount, entry time). Consider support and resistance levels from recent highs/lows, and volume swings as potential trade signals. Provide only the signals, no explanations:\n\n%{data_str}"
+  prompt: "Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use trend (% change), volatility (% range), volume change (%), current price, and position info (entry price, amount, entry time). Employ scalp trading strategies. Define support as the lowest low and resistance as the highest high in the last 20 candles. Trigger a buy near support only with increasing volume (>5% rise) and Trigger a sell near resistance only with decreasing volume (>5% drop). Require at least two consecutive candles in the trend direction or a breakout above/below support/resistance. For open positions, sell if price drops 0.5% below entry (short) or 2% (long), or hits a 0.75% profit target then retraces 0.2%. Provide only the signals, no explanations:\n\n%{data_str}"

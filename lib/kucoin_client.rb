@@ -54,23 +54,25 @@ class KucoinClient
     end
   end
 
-  def get_account_balances
+  def get_account_balances(type = nil)
     endpoint = "/api/v1/accounts"
     timestamp = (Time.now.to_i * 1000).to_s
-    params = {}  # No params needed for this endpoint
+    params = {}
     headers = sign_request(endpoint, params, timestamp, "GET")
     response = HTTParty.get(
       "#{BASE_URL}#{endpoint}",
       headers: headers
     )
     if response.success?
-      response.parsed_response["data"].map do |account|
+      accounts = response.parsed_response["data"].map do |account|
         {
           currency: account["currency"],
           available: account["available"].to_f,
-          holds: account["holds"].to_f
+          holds: account["holds"].to_f,
+          type: account["type"]
         }
       end
+      type ? accounts.select { |acc| acc[:type] == type } : accounts
     else
       raise "Failed to fetch balances: #{response.code} - #{response.body}"
     end
@@ -81,7 +83,6 @@ class KucoinClient
   def sign_request(endpoint, params, timestamp, method = "POST")
     method = method.upcase
     if method == "POST"
-      # signature_string = timestamp.to_s+'POST'+'/api/v1/orders'+data
       signature_string = timestamp + method + endpoint + params.to_json
     else
       signature_string = timestamp + method + endpoint

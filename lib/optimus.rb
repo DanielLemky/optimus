@@ -14,6 +14,8 @@ class Optimus
     @logger = Logger.new
     @open_positions = load_positions_from_kucoin
     @logger.positions("Initial positions: #{@open_positions.inspect}")
+    total_value = fetch_account_value
+    @logger.account_value(total_value.round(4))
   end
 
   def start
@@ -104,11 +106,14 @@ class Optimus
             @logger.positions("Updated positions after sell: #{@open_positions.inspect}")
           end
         end
-        # Reset to empty array if all positions sold, instead of deleting key
         @open_positions[pair] = [] if @open_positions[pair].empty?
         save_positions if @open_positions[pair].empty?
       end
     end
+
+    # Log trading account value after each cycle
+    total_value = fetch_account_value
+    @logger.account_value(total_value.round(4))
   end
 
   def volatile?(candles)
@@ -124,10 +129,10 @@ class Optimus
       0.0
     end
     age_hours = (Time.now - position[:time]) / 3600
-    stop_loss = age_hours < 24 ? @config["risk"]["stop_loss_short"].to_f : @config["risk"]["stop_loss_long"].to_f
-    profit_target = @config["risk"]["profit_target"].to_f
+    stop_loss = age_hours < 24 ? @config['risk']['stop_loss_short'].to_f : @config['risk']['stop_loss_long'].to_f
+    profit_target = @config['risk']['profit_target'].to_f
 
-    signal == "sell" ||
+    signal == 'sell' ||
     profit_percent >= profit_target ||
     profit_percent <= stop_loss
   end
@@ -135,6 +140,30 @@ class Optimus
   def calculate_pnl(pair, current_price, position)
     entry_price = position[:entry_price] || current_price
     ((current_price - entry_price) * position[:amount]).round(6)
+  end
+
+  def fetch_account_value
+    # Fetch only trading account balances
+    balances = @kucoin.get_account_balances("trade")
+    total_usdt = 0.0
+
+    balances.each do |account|
+      currency = account[:currency]
+      available = account[:available]
+
+      if currency == "USDT"
+        total_usdt += available
+      else
+        # Fetch current price in USDT for non-USDT assets
+        pair = "#{currency}-USDT"
+        if @config["pairs"].key?(pair)
+          candles = @kucoin.get_candles(pair, @config["trade_settings"]["candle_interval"], 1)
+          current_price = candles&.first&.dig(:close) || 0.0
+          total_usdt += available * current_price
+        end
+      end
+    end
+    total_usdt
   end
 
   def save_positions
