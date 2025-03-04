@@ -19,6 +19,7 @@ class Optimus
   end
 
   def start
+    puts "Optimus has started"
     @logger.info("Optimus starting with trade frequency: #{@config['trade_settings']['frequency']}s")
     @scheduler.every "#{@config['trade_settings']['frequency']}s", first_in: "0s" do
       analyze_all_pairs
@@ -83,31 +84,33 @@ class Optimus
         amount = @config["pairs"][pair]["trade_amount"]
         @kucoin.place_order(pair, "buy", amount)
         @open_positions[pair] << { entry_price: current_price, amount: amount, time: Time.now }
-        @logger.trade("Bought #{amount} #{pair} at #{current_price}")
+        @logger.trade("BOUGHT -- #{amount} #{pair} at #{current_price}")
         @logger.info("Bought #{amount} #{pair} at #{current_price}")
         save_positions
         @logger.positions("Updated positions after buy: #{@open_positions.inspect}")
       end
 
-      # Sell logic
+      # Sell logic - Sell full balance in one order
       if @open_positions[pair].any?
-        @open_positions[pair].each_with_index do |pos, idx|
-          position_value = pos[:amount] * (pos[:entry_price] || current_price)
-          if position_value < 0.01
-            @logger.warning("Ignoring #{pair} position: #{pos[:amount]} at $#{position_value.round(4)} < $0.01")
-            next
-          end
-          if should_sell?(pair, signals[pair], current_price, pos)
-            @kucoin.place_order(pair, "sell", pos[:amount])
-            @logger.trade("Sold #{pos[:amount]} #{pair} at #{current_price}, P&L: #{calculate_pnl(pair, current_price, pos)}")
-            @logger.info("Sold #{pos[:amount]} #{pair} at #{current_price}, P&L: #{calculate_pnl(pair, current_price, pos)}")
-            @open_positions[pair].delete_at(idx)
+        total_amount = @open_positions[pair].sum { |pos| pos[:amount] }
+        if total_amount > 0
+          # Check if pair-level P&L triggers sell
+          avg_entry = @open_positions[pair].sum { |pos| pos[:entry_price] || current_price } / @open_positions[pair].length
+          profit_percent = ((current_price - avg_entry) / avg_entry * 100).round(2)
+          age_hours = (Time.now - @open_positions[pair].first[:time]) / 3600
+          stop_loss = age_hours < 24 ? @config['risk']['stop_loss_short'].to_f : @config['risk']['stop_loss_long'].to_f
+          profit_target = @config['risk']['profit_target'].to_f
+
+          if signals[pair] == "sell" || profit_percent >= profit_target || profit_percent <= stop_loss
+            @kucoin.place_order(pair, "sell", total_amount)
+            total_pnl = @open_positions[pair].sum { |pos| calculate_pnl(pair, current_price, pos) }
+            @logger.trade("SOLD -- #{total_amount} #{pair} at #{current_price} -- P&L: #{total_pnl}")
+            @logger.info("Sold #{total_amount} #{pair} at #{current_price}, P&L: #{total_pnl}")
+            @open_positions[pair].clear
             save_positions
-            @logger.positions("Updated positions after sell: #{@open_positions.inspect}")
+            @logger.positions("Updated positions after full sell: #{@open_positions.inspect}")
           end
         end
-        @open_positions[pair] = [] if @open_positions[pair].empty?
-        save_positions if @open_positions[pair].empty?
       end
     end
 
@@ -122,28 +125,12 @@ class Optimus
     ((prices.max - prices.min) / prices.min * 100) > @config["risk"]["volatility_threshold"]
   end
 
-  def should_sell?(pair, signal, current_price, position)
-    profit_percent = if position[:entry_price]
-      ((current_price - position[:entry_price]) / position[:entry_price] * 100).round(2)
-    else
-      0.0
-    end
-    age_hours = (Time.now - position[:time]) / 3600
-    stop_loss = age_hours < 24 ? @config['risk']['stop_loss_short'].to_f : @config['risk']['stop_loss_long'].to_f
-    profit_target = @config['risk']['profit_target'].to_f
-
-    signal == 'sell' ||
-    profit_percent >= profit_target ||
-    profit_percent <= stop_loss
-  end
-
   def calculate_pnl(pair, current_price, position)
     entry_price = position[:entry_price] || current_price
     ((current_price - entry_price) * position[:amount]).round(6)
   end
 
   def fetch_account_value
-    # Fetch only trading account balances
     balances = @kucoin.get_account_balances("trade")
     total_usdt = 0.0
 
@@ -154,7 +141,6 @@ class Optimus
       if currency == "USDT"
         total_usdt += available
       else
-        # Fetch current price in USDT for non-USDT assets
         pair = "#{currency}-USDT"
         if @config["pairs"].key?(pair)
           candles = @kucoin.get_candles(pair, @config["trade_settings"]["candle_interval"], 1)
@@ -190,7 +176,7 @@ class Optimus
             time: Time.now
           }
         else
-          @logger.warning("Ignoring #{pair} position: #{balance[:available]} at $#{position_value.round(4)} < $0.01")
+          @logger.info("Ignoring #{pair} position: #{balance[:available]} at $#{position_value.round(4)} < $0.01")
         end
       end
     end

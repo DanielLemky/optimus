@@ -47,7 +47,6 @@ class KucoinClient
     )
 
     if response.success?
-      puts "Placed #{side} order for #{amount} #{pair} at #{price || 'market'}"
       true
     else
       raise "Order failed: #{response.code} - #{response.body}"

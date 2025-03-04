@@ -86,10 +86,10 @@ class GrokClient
 
   def log_decision(prompt, response, signals)
     timestamp = Time.now.utc.strftime("%Y-%m-%d %H:%M:%S")
+    # Response: #{response["choices"]&.first&.dig("message", "content") || "N/A"}
     log_entry = <<~LOG
       [#{timestamp}]
       Prompt: #{prompt}
-      Response: #{response["choices"]&.first&.dig("message", "content") || "N/A"}
       Signals: #{signals.to_json}
       ---
     LOG

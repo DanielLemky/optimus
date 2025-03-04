@@ -31,8 +31,8 @@ risk:
   stop_loss_long: -2.0
   volatility_threshold: 0.2
 trade_settings:
-  frequency: 120
-  candle_count: 20
-  candle_interval: "5min"
+  frequency: 60
+  candle_count: 3600
+  candle_interval: "1min"
 grok_settings:
-  prompt: "Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Use trend (% change), volatility (% range), volume change (%), current price, and position info (entry price, amount, entry time). Employ scalp trading strategies. Define support as the lowest low and resistance as the highest high in the last 20 candles. Trigger a buy near support only with increasing volume (>5% rise) and Trigger a sell near resistance only with decreasing volume (>5% drop). Require at least two consecutive candles in the trend direction or a breakout above/below support/resistance. For open positions, sell if price drops 0.5% below entry (short) or 2% (long), or hits a 0.75% profit target then retraces 0.2%. Provide only the signals, no explanations:\n\n%{data_str}"
+  prompt: "Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Time scale is scalp trading. Use the data provided, combined with your extensive understanding of technical trade analysis to provide strategic signals. Lean towards trades with higher propabilty of profits. Provide only the signals, no explanations:\n\n%{data_str}"
