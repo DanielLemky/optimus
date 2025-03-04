@@ -84,7 +84,6 @@ class GrokClient
     timestamp = Time.now.utc.strftime("%Y-%m-%d %H:%M:%S")
     log_entry = <<~LOG
       [#{timestamp}]
-      Prompt: #{prompt}
       Signals: #{signals.to_json}
       ---
     LOG
