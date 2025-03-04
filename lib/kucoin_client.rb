@@ -33,23 +33,37 @@ class KucoinClient
     end
   end
 
-  def place_order(pair, side, amount, price = nil)
+  def place_order(pair, side, amount = nil, funds = nil, price = nil)
     endpoint = "/api/v1/orders"
     timestamp = (Time.now.to_i * 1000).to_s
-    rules = @symbol_rules[pair] || { "min_size" => 0.00000001, "increment" => 0.00000001 }
+    rules = @symbol_rules[pair] || { "min_size" => 0.00000001, "increment" => 0.00000001, "quote_increment" => 0.000001 }
     min_size = rules["min_size"]
     increment = rules["increment"]
-    puts "Placing #{side} order for #{pair}: raw amount=#{amount}, min_size=#{min_size}, increment=#{increment}"
-    adjusted_amount = (amount / increment).round * increment  # Align to increment only
-    puts "Adjusted amount for #{pair}: #{adjusted_amount}"
+    quote_increment = rules["quote_increment"]
+
     params = {
       clientOid: "optimus-#{timestamp}",
       side: side,
       symbol: pair,
-      type: price ? "limit" : "market",
-      size: adjusted_amount.to_s
+      type: price ? "limit" : "market"
     }
-    params[:price] = price.to_s if price
+
+    if price  # Limit order
+      puts "Placing limit #{side} order for #{pair}: amount=#{amount}, price=#{price}"
+      adjusted_amount = [amount, min_size].max
+      adjusted_amount = (adjusted_amount / increment).round * increment
+      params[:size] = adjusted_amount.to_s
+      params[:price] = price.to_s
+    elsif side == "buy" && funds  # Market buy with funds
+      puts "Placing market buy order for #{pair}: funds=#{funds}, quote_increment=#{quote_increment}"
+      adjusted_funds = (funds / quote_increment).round * quote_increment
+      params[:funds] = adjusted_funds.to_s
+    else  # Market sell or fallback
+      puts "Placing market #{side} order for #{pair}: amount=#{amount}, min_size=#{min_size}, increment=#{increment}"
+      adjusted_amount = [amount, min_size].max
+      adjusted_amount = (adjusted_amount / increment).round * increment
+      params[:size] = adjusted_amount.to_s
+    end
 
     headers = sign_request(endpoint, params, timestamp)
     response = HTTParty.post(
@@ -101,15 +115,17 @@ class KucoinClient
   private
 
   def fetch_symbol_rules
-    response = HTTParty.get("#{BASE_URL}/api/v2/symbols")
+    response = HTTParty.get("#{BASE_URL}/api/v1/symbols")
     if response.success?
       response.parsed_response["data"].each_with_object({}) do |symbol, hash|
         next unless symbol["enableTrading"]
-        min_size = Float(symbol["baseMinSize"], exception: false) || 0.00000001
-        increment = Float(symbol["quantityIncrement"], exception: false) || 0.00000001
+        min_size = symbol["baseMinSize"].to_f
+        increment = symbol["quantityIncrement"].to_f
+        quote_increment = symbol["quoteIncrement"].to_f
         hash[symbol["symbol"]] = {
           "min_size" => [min_size, 0.00000001].max,
-          "increment" => [increment, 0.00000001].max
+          "increment" => [increment, 0.00000001].max,
+          "quote_increment" => [quote_increment, 0.000001].max
         }
       end
     else
@@ -120,19 +136,13 @@ class KucoinClient
   def sign_request(endpoint, params, timestamp, method = "POST")
     method = method.upcase
     signature_string = if method == "POST"
-      timestamp + method + endpoint + params.to_json
-    else
-      timestamp + method + endpoint
-    end
-    hmac_sign = OpenSSL::HMAC.digest(
-      "sha256",
-      @api_secret.encode("utf-8"),
-      signature_string.encode("utf-8")
-    )
+                        timestamp + method + endpoint + params.to_json
+                      else
+                        timestamp + method + endpoint
+                      end
+    hmac_sign = OpenSSL::HMAC.digest("sha256", @api_secret.encode("utf-8"), signature_string.encode("utf-8"))
     signing = Base64.encode64(hmac_sign)
-    passphrase = Base64.strict_encode64(
-      OpenSSL::HMAC.digest("sha256", @api_secret, @api_passphrase)
-    )
+    passphrase = Base64.strict_encode64(OpenSSL::HMAC.digest("sha256", @api_secret, @api_passphrase))
     {
       "KC-API-KEY" => @api_key,
       "KC-API-SIGN" => signing,
