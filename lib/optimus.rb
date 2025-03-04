@@ -14,11 +14,11 @@ class Optimus
     @logger = Logger.new
     # Initialize all pairs with empty arrays
     @open_positions = Hash[@config["pairs"].keys.map { |pair| [pair.to_s, []] }]
-    # Load from file or KuCoin, merging into initialized hash
-    loaded_positions = load_positions_from_file || load_positions_from_kucoin
-    @open_positions.merge!(loaded_positions) if loaded_positions
-    @logger.positions("Positions from file/KuCoin: #{@open_positions.inspect}")
-    sync_positions_with_kucoin
+    # Load from file or merge, then sync with KuCoin
+    loaded_positions = load_positions_from_file || {}
+    @open_positions.merge!(loaded_positions)
+    @logger.positions("Positions from file: #{@open_positions.inspect}")
+    sync_positions_with_kucoin(true)  # Force KuCoin sync at startup
     @logger.positions("Initial positions after sync: #{@open_positions.inspect}")
     log_account_value
   end
@@ -40,14 +40,14 @@ class Optimus
     signals = fetch_trading_signals(market_data)
     @logger.signals("Signals received: #{signals.inspect}")
     execute_trades(signals, market_data)
-    sync_positions_with_kucoin
+    sync_positions_with_kucoin  # Sync after trades
     log_account_value
   end
 
   def fetch_market_data
     pair_data = {}
     @config["pairs"].keys.each do |pair|
-      @open_positions[pair] ||= []  # Ensure pair exists
+      @open_positions[pair.to_s] ||= []  # Ensure pair exists
       pair_data[pair] = fetch_pair_data(pair)
     end
     pair_data
@@ -88,10 +88,11 @@ class Optimus
   def build_grok_input(market_data)
     data = {}
     @config["pairs"].keys.each do |pair|
+      pair_str = pair.to_s
       data[pair] = market_data[pair].slice(:trend, :volatility, :current_price, :volume_change) || { trend: 0.0, volatility: 0.0, current_price: 0.0, volume_change: 0.0 }
       data[pair][:candles] = market_data[pair][:candles]
-      if @open_positions[pair].any?
-        significant_positions = filter_significant_positions(pair, market_data[pair][:current_price])
+      if @open_positions[pair_str].any?
+        significant_positions = filter_significant_positions(pair_str, market_data[pair][:current_price])
         data[pair][:positions] = significant_positions.map do |pos|
           { entry_price: pos[:entry_price], amount: pos[:amount], entry_time: pos[:time].utc.strftime("%Y-%m-%d %H:%M:%S") }
         end if significant_positions.any?
@@ -118,14 +119,14 @@ class Optimus
   end
 
   def should_buy?(pair, signal)
-    signal == "buy" && @open_positions[pair].length < 3
+    signal == "buy" && @open_positions[pair.to_s].length < 3
   end
 
   def execute_buy(pair, signal, current_price, candles)
     usdt_amount = @config["trade_amount_usdt"] || 5
     amount = (usdt_amount / current_price).round(8)
     @kucoin.place_order(pair, "buy", amount)
-    @open_positions[pair] << { entry_price: current_price, amount: amount, time: Time.now }
+    @open_positions[pair.to_s] << { entry_price: current_price, amount: amount, time: Time.now }
     @logger.trade("BOUGHT -- #{amount} #{pair} at #{current_price}")
     @logger.info("Bought #{amount} #{pair} at #{current_price}")
     save_positions
@@ -133,13 +134,14 @@ class Optimus
   end
 
   def should_sell?(pair, signal, current_price)
-    return false unless @open_positions[pair].any?
-    total_amount = @open_positions[pair].sum { |pos| pos[:amount] }
+    pair_str = pair.to_s
+    return false unless @open_positions[pair_str].any?
+    total_amount = @open_positions[pair_str].sum { |pos| pos[:amount] }
     return false if total_amount <= 0
 
-    avg_entry = @open_positions[pair].sum { |pos| pos[:entry_price] || current_price } / @open_positions[pair].length
+    avg_entry = @open_positions[pair_str].sum { |pos| pos[:entry_price] || current_price } / @open_positions[pair_str].length
     profit_percent = ((current_price - avg_entry) / avg_entry * 100).round(2)
-    age_hours = (Time.now - @open_positions[pair].first[:time]) / 3600
+    age_hours = (Time.now - @open_positions[pair_str].first[:time]) / 3600
     stop_loss = age_hours < 24 ? @config['risk']['stop_loss_short'].to_f : @config['risk']['stop_loss_long'].to_f
     profit_target = @config['risk']['profit_target'].to_f
 
@@ -147,17 +149,18 @@ class Optimus
   end
 
   def execute_sell(pair, signal, current_price)
-    total_amount = @open_positions[pair].sum { |pos| pos[:amount] }
+    pair_str = pair.to_s
+    total_amount = @open_positions[pair_str].sum { |pos| pos[:amount] }
     @kucoin.place_order(pair, "sell", total_amount)
-    total_pnl = @open_positions[pair].sum { |pos| calculate_pnl(pair, current_price, pos) }
+    total_pnl = @open_positions[pair_str].sum { |pos| calculate_pnl(pair_str, current_price, pos) }
     @logger.trade("SOLD -- #{total_amount} #{pair} at #{current_price} -- P&L: #{total_pnl}")
     @logger.info("Sold #{total_amount} #{pair} at #{current_price}, P&L: #{total_pnl}")
-    @open_positions[pair].clear
+    @open_positions[pair_str].clear
     save_positions
     @logger.positions("Updated positions after full sell: #{@open_positions.inspect}")
   end
 
-  def sync_positions_with_kucoin
+  def sync_positions_with_kucoin(startup = false)
     balances = @kucoin.get_account_balances("trade")
     actual_positions = Hash[@config["pairs"].keys.map { |pair| [pair.to_s, []] }]
     
@@ -172,10 +175,11 @@ class Optimus
       position_value = available * current_price
       
       if position_value >= 0.01
-        if @open_positions[pair].nil? || @open_positions[pair].empty?
-          actual_positions[pair] << { entry_price: nil, amount: available, time: Time.now }
+        pair_str = pair.to_s
+        if startup || @open_positions[pair_str].empty?
+          actual_positions[pair_str] << { entry_price: nil, amount: available, time: Time.now }
         else
-          actual_positions[pair] = @open_positions[pair].map do |pos|
+          actual_positions[pair_str] = @open_positions[pair_str].map do |pos|
             pos[:amount] = available if pos[:amount] > available
             pos
           end
@@ -189,9 +193,13 @@ class Optimus
       actual = actual_positions[pair].map { |p| p[:amount] }.sum
       if log_positions != actual
         @logger.warning("Position mismatch for #{pair}: Optimus=#{log_positions}, KuCoin=#{actual}")
+        if startup
+          @open_positions[pair] = actual_positions[pair]  # Force KuCoin truth at start
+        elsif log_positions > actual
+          @open_positions[pair].clear  # Trade likely failed—clear excess
+        end
       end
     end
-    @open_positions = actual_positions
     save_positions
   end
 
@@ -206,7 +214,7 @@ class Optimus
 
     balances.each do |account|
       currency = account[:currency]
-      available = account[:available]
+      available = account[:available].to_f
       total_usdt += available if currency == "USDT"
       next unless @config["pairs"].key?("#{currency}-USDT")
 
