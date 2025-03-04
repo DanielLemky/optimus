@@ -1,6 +1,7 @@
 require "httparty"
 require "openssl"
 require "base64"
+require "debug"
 
 class KucoinClient
   BASE_URL = "https://api.kucoin.com"
@@ -12,6 +13,8 @@ class KucoinClient
     raise "Missing KuCoin API credentials" unless @api_key && @api_secret && @api_passphrase
     begin
       @symbol_rules = fetch_symbol_rules
+      debug_pairs = %w[ETH-USDT ADA-USDT SOL-USDT LTC-USDT DOGE-USDT SHIB-USDT PEPE-USDT FLOKI-USDT BTC-USDT WIF-USDT AVAX-USDT]
+      puts "Key symbol rules: #{@symbol_rules.select { |k, _| debug_pairs.include?(k) }.map { |k, v| [k, v.slice('min_size', 'increment', 'quote_increment')] }.to_h.inspect}"
     rescue StandardError => e
       puts "Failed to fetch symbol rules: #{e.message}"
       @symbol_rules = {}
@@ -51,7 +54,7 @@ class KucoinClient
     if price  # Limit order
       puts "Placing limit #{side} order for #{pair}: amount=#{amount}, price=#{price}"
       adjusted_amount = [amount, min_size].max
-      adjusted_amount = (adjusted_amount / increment).round * increment
+      adjusted_amount = format("%.#{decimal_places(increment)}f", adjusted_amount.to_f)
       params[:size] = adjusted_amount.to_s
       params[:price] = price.to_s
     elsif side == "buy" && funds  # Market buy with funds
@@ -61,7 +64,7 @@ class KucoinClient
     else  # Market sell or fallback
       puts "Placing market #{side} order for #{pair}: amount=#{amount}, min_size=#{min_size}, increment=#{increment}"
       adjusted_amount = [amount, min_size].max
-      adjusted_amount = (adjusted_amount / increment).round * increment
+      adjusted_amount = format("%.#{decimal_places(increment)}f", adjusted_amount.to_f)
       params[:size] = adjusted_amount.to_s
     end
 
@@ -112,25 +115,30 @@ class KucoinClient
     response.success? ? response.parsed_response["items"] : []
   end
 
-  private
-
   def fetch_symbol_rules
     response = HTTParty.get("#{BASE_URL}/api/v1/symbols")
     if response.success?
       response.parsed_response["data"].each_with_object({}) do |symbol, hash|
         next unless symbol["enableTrading"]
-        min_size = symbol["baseMinSize"].to_f
-        increment = symbol["quantityIncrement"].to_f  # Ensure correct float parsing
-        quote_increment = symbol["quoteIncrement"].to_f
+        min_size = symbol["baseMinSize"]&.to_f || 0.0
+        increment = symbol["baseIncrement"]
+        quote_increment = symbol["quoteIncrement"]&.to_f || 0.0
         hash[symbol["symbol"]] = {
           "min_size" => min_size > 0 ? min_size : 0.00000001,
-          "increment" => increment > 0 ? increment : 0.00000001,  # Fallback if zero
+          "increment" => increment,
           "quote_increment" => quote_increment > 0 ? quote_increment : 0.000001
         }
       end
     else
       raise "Failed to fetch symbol rules: #{response.code} - #{response.body}"
     end
+  end
+
+  private
+
+  def decimal_places(float)
+    decimal_part = float.to_s.split('.')[1]
+    decimal_part ? decimal_part.length : 0
   end
 
   def sign_request(endpoint, params, timestamp, method = "POST")
