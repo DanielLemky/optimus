@@ -1,30 +1,18 @@
+trade_amount_usdt: 5  # Single value in USDT for all trades
 pairs:
-  BTC-USDT:
-    trade_amount: 0.0001
-  ETH-USDT:
-    trade_amount: 0.002
-  XRP-USDT:
-    trade_amount: 2.0
-  SOL-USDT:
-    trade_amount: 0.05
-  ADA-USDT:
-    trade_amount: 5.0
-  AVAX-USDT:
-    trade_amount: 0.15
-  LTC-USDT:
-    trade_amount: 0.06
-  XLM-USDT:
-    trade_amount: 25.0
-  DOGE-USDT:
-    trade_amount: 25.0
-  SHIB-USDT:
-    trade_amount: 200000
-  PEPE-USDT:
-    trade_amount: 2000000
-  FLOKI-USDT:
-    trade_amount: 25000
-  WIF-USDT:
-    trade_amount: 2.0
+  BTC-USDT: {}
+  ETH-USDT: {}
+  XRP-USDT: {}
+  SOL-USDT: {}
+  ADA-USDT: {}
+  AVAX-USDT: {}
+  LTC-USDT: {}
+  XLM-USDT: {}
+  DOGE-USDT: {}
+  SHIB-USDT: {}
+  PEPE-USDT: {}
+  FLOKI-USDT: {}
+  WIF-USDT: {}
 risk:
   profit_target: 0.75
   stop_loss_short: -0.5
@@ -34,3 +22,6 @@ trade_settings:
   candle_count: 120
   candle_interval: "1min"
 grok_settings:
+  # prompt: "Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Trading strategy is scalp trading and you have been provided with %{total_minutes} minutes of candle prices. Use trend (% change), volume change (%), current price, and position info. Identify ranges: support is the most frequently hit lows, resistance is the most frequently hit highs in the last %{candle_count} candles. Buy at range bottoms after we've seen confirmation that the price will not drop below support. This usually occurs with a trend reversal, switching from down trend to uptrend, confirmed by a bounce around the support level. Target the latest high in the range top to sell. If price retraces back down, take profits at 75%, 50%, 25%, 10% between initial buy price and targets (whichever is hit first). Example: if BTC is bought at $100000 and target is $110000 but begins to retrace back down, sell at either $107500, $105000, $102500, $101000 or back at buy price. Use the full timespan of price data to identify ranges but also don't hesitate to find more recent opportunities with lower movement that can be taken advantage of for a quick scalp trade. Sell if price falls any amount below the lowest low of previous candles in the range, this will act as stop loss. Provide only the signals, no explanations:\n\n%{data_str}"
+  prompt: "Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Trading strategy is scalp trading and you have been provided with %{total_minutes} minutes of candle prices. Use trend (% change), volume change (%), current price, and position info. Analyze the ranges in the price data and identify patterns will help you provide signals for good buy and sell prices. Sell if price falls any amount below the lowest low of previous candles in the range, this will act as stop loss. Provide only the signals, no explanations:\n\n%{data_str}"
+  # prompt: "Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Trading strategy is scalp trading over the last %{total_minutes} minutes. Use trend (% change), volume change (%), current price, and position info. Identify ranges: support is the most frequently hit lows, resistance is the most frequently hit highs in the last %{candle_count} candles. Buy at range bottoms after a trend reversal (down to up, trend > 0.1%) confirmed by a bounce around support with volume change > 5%. Sell near range tops when trend < -0.1% or at a 0.5% profit target, whichever comes first. For open positions, sell if price drops 0.5% below entry to limit losses. Prioritize recent price action for quick scalps but use full data for range context. Provide only the signals, no explanations:\n\n%{data_str}"

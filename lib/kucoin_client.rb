@@ -77,6 +77,19 @@ class KucoinClient
     end
   end
 
+  def get_open_orders
+    endpoint = "/api/v1/orders"
+    timestamp = (Time.now.to_i * 1000).to_s
+    params = { status: "active" }
+    headers = sign_request(endpoint, params, timestamp, "GET")
+    response = HTTParty.get(
+      "#{BASE_URL}#{endpoint}",
+      query: params,
+      headers: headers
+    )
+    response.success? ? response.parsed_response["items"] : []
+  end
+
   private
 
   def sign_request(endpoint, params, timestamp, method = "POST")

@@ -12,8 +12,14 @@ class Optimus
     @kucoin = KucoinClient.new
     @grok = GrokClient.new
     @logger = Logger.new
-    @open_positions = load_positions_from_file || load_positions_from_kucoin
-    @logger.positions("Initial positions: #{@open_positions.inspect}")
+    # Initialize all pairs with empty arrays
+    @open_positions = Hash[@config["pairs"].keys.map { |pair| [pair.to_s, []] }]
+    # Load from file or KuCoin, merging into initialized hash
+    loaded_positions = load_positions_from_file || load_positions_from_kucoin
+    @open_positions.merge!(loaded_positions) if loaded_positions
+    @logger.positions("Positions from file/KuCoin: #{@open_positions.inspect}")
+    sync_positions_with_kucoin
+    @logger.positions("Initial positions after sync: #{@open_positions.inspect}")
     log_account_value
   end
 
@@ -34,13 +40,14 @@ class Optimus
     signals = fetch_trading_signals(market_data)
     @logger.signals("Signals received: #{signals.inspect}")
     execute_trades(signals, market_data)
+    sync_positions_with_kucoin
     log_account_value
   end
 
   def fetch_market_data
     pair_data = {}
     @config["pairs"].keys.each do |pair|
-      @open_positions[pair] ||= []
+      @open_positions[pair] ||= []  # Ensure pair exists
       pair_data[pair] = fetch_pair_data(pair)
     end
     pair_data
@@ -115,7 +122,8 @@ class Optimus
   end
 
   def execute_buy(pair, signal, current_price, candles)
-    amount = @config["pairs"][pair]["trade_amount"]
+    usdt_amount = @config["trade_amount_usdt"] || 5
+    amount = (usdt_amount / current_price).round(8)
     @kucoin.place_order(pair, "buy", amount)
     @open_positions[pair] << { entry_price: current_price, amount: amount, time: Time.now }
     @logger.trade("BOUGHT -- #{amount} #{pair} at #{current_price}")
@@ -147,6 +155,44 @@ class Optimus
     @open_positions[pair].clear
     save_positions
     @logger.positions("Updated positions after full sell: #{@open_positions.inspect}")
+  end
+
+  def sync_positions_with_kucoin
+    balances = @kucoin.get_account_balances("trade")
+    actual_positions = Hash[@config["pairs"].keys.map { |pair| [pair.to_s, []] }]
+    
+    balances.each do |account|
+      currency = account[:currency]
+      available = account[:available].to_f
+      pair = "#{currency}-USDT"
+      next unless @config["pairs"].key?(pair) && available > 0
+
+      candles = @kucoin.get_candles(pair, @config["trade_settings"]["candle_interval"], 1)
+      current_price = candles&.first&.dig(:close) || 0.0
+      position_value = available * current_price
+      
+      if position_value >= 0.01
+        if @open_positions[pair].nil? || @open_positions[pair].empty?
+          actual_positions[pair] << { entry_price: nil, amount: available, time: Time.now }
+        else
+          actual_positions[pair] = @open_positions[pair].map do |pos|
+            pos[:amount] = available if pos[:amount] > available
+            pos
+          end
+        end
+      end
+    end
+
+    @config["pairs"].keys.each do |pair|
+      pair = pair.to_s
+      log_positions = @open_positions[pair]&.map { |p| p[:amount] }&.sum || 0
+      actual = actual_positions[pair].map { |p| p[:amount] }.sum
+      if log_positions != actual
+        @logger.warning("Position mismatch for #{pair}: Optimus=#{log_positions}, KuCoin=#{actual}")
+      end
+    end
+    @open_positions = actual_positions
+    save_positions
   end
 
   def calculate_pnl(pair, current_price, position)
@@ -190,9 +236,9 @@ class Optimus
       json_data.transform_values do |positions|
         positions.map do |pos|
           {
-            entry_price: pos[:entry_price]&.to_f,  # Convert to float or nil
-            amount: pos[:amount].to_f,             # Convert to float
-            time: Time.parse(pos[:time])           # Parse string back to Time
+            entry_price: pos[:entry_price]&.to_f,
+            amount: pos[:amount].to_f,
+            time: Time.parse(pos[:time])
           }
         end
       end
@@ -203,7 +249,7 @@ class Optimus
   end
 
   def load_positions_from_kucoin
-    positions = Hash[@config["pairs"].keys.map { |pair| [pair, []] }]
+    positions = Hash[@config["pairs"].keys.map { |pair| [pair.to_s, []] }]
     balances = @kucoin.get_account_balances
     @config["pairs"].keys.each do |pair|
       base_currency = pair.split("-").first
@@ -214,7 +260,7 @@ class Optimus
       current_price = candles&.first&.dig(:close) || 0.0
       position_value = balance[:available] * current_price
       if position_value >= 0.01
-        positions[pair] << { entry_price: nil, amount: balance[:available], time: Time.now }
+        positions[pair.to_s] << { entry_price: nil, amount: balance[:available], time: Time.now }
       else
         @logger.info("Ignoring #{pair} position: #{balance[:available]} at $#{position_value.round(4)} < $0.01")
       end
