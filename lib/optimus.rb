@@ -12,7 +12,7 @@ class Optimus
     @kucoin = KucoinClient.new
     @grok = GrokClient.new
     @logger = Logger.new
-    @open_positions = load_positions_from_kucoin
+    @open_positions = load_positions_from_file || load_positions_from_kucoin
     @logger.positions("Initial positions: #{@open_positions.inspect}")
     log_account_value
   end
@@ -66,7 +66,7 @@ class Optimus
     volume_change = volumes.first.zero? ? 0.0 : ((volumes.last - volumes.first) / volumes.first * 100).round(2)
     {
       trend: ((prices.last - prices.first) / prices.first * 100).round(2),
-      volatility: ((prices.max - prices.min) / prices.min * 100).round(2), # Still calculated for Grok, not used for buy
+      volatility: ((prices.max - prices.min) / prices.min * 100).round(2),
       current_price: prices.last,
       volume_change: volume_change,
       candles: candles
@@ -181,6 +181,25 @@ class Optimus
     File.write("positions.json", JSON.dump(@open_positions.transform_values do |positions|
       positions.map { |p| { entry_price: p[:entry_price], amount: p[:amount], time: p[:time].to_s } }
     end))
+  end
+
+  def load_positions_from_file
+    return nil unless File.exist?("positions.json")
+    begin
+      json_data = JSON.parse(File.read("positions.json"), symbolize_names: true)
+      json_data.transform_values do |positions|
+        positions.map do |pos|
+          {
+            entry_price: pos[:entry_price]&.to_f,  # Convert to float or nil
+            amount: pos[:amount].to_f,             # Convert to float
+            time: Time.parse(pos[:time])           # Parse string back to Time
+          }
+        end
+      end
+    rescue JSON::ParserError, TypeError, ArgumentError => e
+      @logger.error("Failed to load positions.json: #{e.message} - Falling back to KuCoin")
+      nil
+    end
   end
 
   def load_positions_from_kucoin
