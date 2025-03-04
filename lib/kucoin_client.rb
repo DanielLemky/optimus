@@ -120,12 +120,12 @@ class KucoinClient
       response.parsed_response["data"].each_with_object({}) do |symbol, hash|
         next unless symbol["enableTrading"]
         min_size = symbol["baseMinSize"].to_f
-        increment = symbol["quantityIncrement"].to_f
+        increment = symbol["quantityIncrement"].to_f  # Ensure correct float parsing
         quote_increment = symbol["quoteIncrement"].to_f
         hash[symbol["symbol"]] = {
-          "min_size" => [min_size, 0.00000001].max,
-          "increment" => [increment, 0.00000001].max,
-          "quote_increment" => [quote_increment, 0.000001].max
+          "min_size" => min_size > 0 ? min_size : 0.00000001,
+          "increment" => increment > 0 ? increment : 0.00000001,  # Fallback if zero
+          "quote_increment" => quote_increment > 0 ? quote_increment : 0.000001
         }
       end
     else
