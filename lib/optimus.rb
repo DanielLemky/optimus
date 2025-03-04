@@ -37,6 +37,12 @@ class Optimus
     market_data = fetch_market_data
     signals = fetch_trading_signals(market_data)
     @logger.signals("Signals received: #{signals.inspect}")
+    usdt_balance = fetch_usdt_balance
+    @logger.info("USDT balance before trades: #{usdt_balance}")
+    if usdt_balance < 5
+      @logger.warning("Insufficient USDT balance: #{usdt_balance} < 5 - Skipping trades")
+      return
+    end
     execute_trades(signals, market_data)
     sync_positions_with_kucoin
     log_account_value
@@ -123,13 +129,23 @@ class Optimus
   def execute_buy(pair, signal, current_price, candles)
     usdt_amount = @config["trade_amount_usdt"] || 5
     amount = (usdt_amount / current_price).round(8)
-    usdt_value = (amount * current_price).round(2)
-    @kucoin.place_order(pair, "buy", amount)
-    @open_positions[pair.to_s] << { entry_price: current_price, amount: amount, time: Time.now }
-    @logger.trade("BOUGHT -- #{amount} #{pair} at #{current_price} (~#{usdt_value} USDT)")
-    @logger.info("Bought #{amount} #{pair} at #{current_price} (~#{usdt_value} USDT)")
-    if usdt_value < 4.9
-      @logger.warning("Buy under target for #{pair}: Expected #{usdt_amount} USDT, got #{usdt_value} USDT")
+    usdt_value = (amount * current_price).round(6)
+    begin
+      response = @kucoin.place_order(pair, "buy", amount)
+      if response.success? && response.parsed_response["code"] == "200000"
+        order_id = response.parsed_response["data"]["orderId"]
+        @logger.info("Buy order placed successfully for #{pair}: Order ID #{order_id}, Amount #{amount} at #{current_price}")
+        @open_positions[pair.to_s] << { entry_price: current_price, amount: amount, time: Time.now }
+        @logger.trade("BOUGHT -- #{amount} #{pair} at #{current_price} (~#{usdt_value} USDT)")
+      else
+        error_msg = response.parsed_response ? "#{response.parsed_response['code']} - #{response.parsed_response['msg']}" : "No response"
+        @logger.error("Failed to place buy order for #{pair}: #{error_msg}")
+      end
+    rescue StandardError => e
+      @logger.error("Failed to place buy order for #{pair}: #{e.message}")
+    end
+    if usdt_value < 4.95 || usdt_value > 5.05
+      @logger.warning("Buy amount off target for #{pair}: Expected #{usdt_amount} USDT, got #{usdt_value} USDT (amount=#{amount}, price=#{current_price})")
     end
     save_positions
     @logger.positions("Updated positions after buy: #{@open_positions.inspect}")
@@ -149,11 +165,39 @@ class Optimus
   def execute_sell(pair, signal, current_price)
     pair_str = pair.to_s
     total_amount = @open_positions[pair_str].sum { |pos| pos[:amount] }
-    @kucoin.place_order(pair, "sell", total_amount)
-    total_pnl = @open_positions[pair_str].sum { |pos| calculate_pnl(pair_str, current_price, pos) }
-    @logger.trade("SOLD -- #{total_amount} #{pair} at #{current_price} -- P&L: #{total_pnl}")
-    @logger.info("Sold #{total_amount} #{pair} at #{current_price}, P&L: #{total_pnl}")
-    @open_positions[pair_str].clear
+    actual_balance = fetch_asset_balance(pair_str.split("-").first)
+    rules = @kucoin.instance_variable_get(:@symbol_rules)[pair] || { "min_size" => 0.00000001 }
+    min_size = rules["min_size"]
+    @logger.info("Selling #{pair}: Optimus amount=#{total_amount}, KuCoin balance=#{actual_balance}, min_size=#{min_size}")
+    if total_amount > actual_balance
+      @logger.warning("Sell amount exceeds balance for #{pair}: #{total_amount} > #{actual_balance} - Adjusting to #{actual_balance}")
+      total_amount = actual_balance
+    end
+    if total_amount <= 0
+      @logger.warning("No positive amount to sell for #{pair} - Skipping")
+      return
+    end
+    if total_amount < min_size
+      @logger.warning("Amount below minimum trade size for #{pair}: #{total_amount} < #{min_size} - Clearing position")
+      @open_positions[pair_str].clear
+      save_positions
+      return
+    end
+    begin
+      response = @kucoin.place_order(pair, "sell", total_amount)
+      if response.success? && response.parsed_response["code"] == "200000"
+        order_id = response.parsed_response["data"]["orderId"]
+        @logger.info("Sell order placed successfully for #{pair}: Order ID #{order_id}, Amount #{total_amount} at #{current_price}")
+        total_pnl = @open_positions[pair_str].sum { |pos| calculate_pnl(pair_str, current_price, pos) }
+        @logger.trade("SOLD -- #{total_amount} #{pair} at #{current_price} -- P&L: #{total_pnl}")
+        @open_positions[pair_str].clear
+      else
+        error_msg = response.parsed_response ? "#{response.parsed_response['code']} - #{response.parsed_response['msg']}" : "No response"
+        @logger.error("Failed to place sell order for #{pair}: #{error_msg}")
+      end
+    rescue StandardError => e
+      @logger.error("Failed to place sell order for #{pair}: #{e.message}")
+    end
     save_positions
     @logger.positions("Updated positions after full sell: #{@open_positions.inspect}")
   end
@@ -161,7 +205,7 @@ class Optimus
   def sync_positions_with_kucoin(startup = false)
     balances = @kucoin.get_account_balances("trade")
     actual_positions = Hash[@config["pairs"].keys.map { |pair| [pair.to_s, []] }]
-    
+
     balances.each do |account|
       currency = account[:currency]
       available = account[:available].to_f
@@ -171,7 +215,7 @@ class Optimus
       candles = @kucoin.get_candles(pair, @config["trade_settings"]["candle_interval"], 1)
       current_price = candles&.first&.dig(:close) || 0.0
       position_value = available * current_price
-      
+
       if position_value >= 0.01
         pair_str = pair.to_s
         if startup || @open_positions[pair_str].empty?
@@ -189,16 +233,32 @@ class Optimus
       pair = pair.to_s
       log_positions = @open_positions[pair]&.map { |p| p[:amount] }&.sum || 0
       actual = actual_positions[pair].map { |p| p[:amount] }.sum
+      min_size = @kucoin.instance_variable_get(:@symbol_rules)[pair]&.dig("min_size") || 0.00000001
       if log_positions != actual
-        @logger.warning("Position mismatch for #{pair}: Optimus=#{log_positions}, KuCoin=#{actual}")
+        @logger.warning("Position mismatch for #{pair}: Optimus=#{log_positions}, KuCoin=#{actual}, min_size=#{min_size}")
         if startup
           @open_positions[pair] = actual_positions[pair]
+        elsif actual > 0 && actual < min_size
+          @logger.info("Clearing dust position for #{pair}: #{actual} < #{min_size}")
+          @open_positions[pair].clear
         elsif log_positions > actual
           @open_positions[pair].clear
         end
       end
     end
     save_positions
+  end
+
+  def fetch_usdt_balance
+    balances = @kucoin.get_account_balances("trade")
+    usdt_account = balances.find { |acc| acc[:currency] == "USDT" }
+    usdt_account ? usdt_account[:available].to_f : 0.0
+  end
+
+  def fetch_asset_balance(currency)
+    balances = @kucoin.get_account_balances("trade")
+    asset = balances.find { |acc| acc[:currency] == currency }
+    asset ? asset[:available] : 0.0
   end
 
   def calculate_pnl(pair, current_price, position)

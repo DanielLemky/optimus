@@ -10,6 +10,12 @@ class KucoinClient
     @api_secret = api_secret || ENV["KUCOIN_API_SECRET"]
     @api_passphrase = api_passphrase || ENV["KUCOIN_API_PASSPHRASE"]
     raise "Missing KuCoin API credentials" unless @api_key && @api_secret && @api_passphrase
+    begin
+      @symbol_rules = fetch_symbol_rules
+    rescue StandardError => e
+      puts "Failed to fetch symbol rules: #{e.message}"
+      @symbol_rules = {}
+    end
   end
 
   def get_candles(pair, interval = "1min", limit = 60)
@@ -30,12 +36,18 @@ class KucoinClient
   def place_order(pair, side, amount, price = nil)
     endpoint = "/api/v1/orders"
     timestamp = (Time.now.to_i * 1000).to_s
+    rules = @symbol_rules[pair] || { "min_size" => 0.00000001, "increment" => 0.00000001 }
+    min_size = rules["min_size"]
+    increment = rules["increment"]
+    puts "Placing #{side} order for #{pair}: raw amount=#{amount}, min_size=#{min_size}, increment=#{increment}"
+    adjusted_amount = (amount / increment).round * increment  # Align to increment only
+    puts "Adjusted amount for #{pair}: #{adjusted_amount}"
     params = {
       clientOid: "optimus-#{timestamp}",
       side: side,
       symbol: pair,
       type: price ? "limit" : "market",
-      size: amount.to_s
+      size: adjusted_amount.to_s
     }
     params[:price] = price.to_s if price
 
@@ -45,12 +57,8 @@ class KucoinClient
       body: params.to_json,
       headers: headers
     )
-
-    if response.success?
-      true
-    else
-      raise "Order failed: #{response.code} - #{response.body}"
-    end
+    puts "Order response for #{pair}: #{response.parsed_response.inspect}"
+    response
   end
 
   def get_account_balances(type = nil)
@@ -92,12 +100,29 @@ class KucoinClient
 
   private
 
+  def fetch_symbol_rules
+    response = HTTParty.get("#{BASE_URL}/api/v2/symbols")
+    if response.success?
+      response.parsed_response["data"].each_with_object({}) do |symbol, hash|
+        next unless symbol["enableTrading"]
+        min_size = Float(symbol["baseMinSize"], exception: false) || 0.00000001
+        increment = Float(symbol["quantityIncrement"], exception: false) || 0.00000001
+        hash[symbol["symbol"]] = {
+          "min_size" => [min_size, 0.00000001].max,
+          "increment" => [increment, 0.00000001].max
+        }
+      end
+    else
+      raise "Failed to fetch symbol rules: #{response.code} - #{response.body}"
+    end
+  end
+
   def sign_request(endpoint, params, timestamp, method = "POST")
     method = method.upcase
-    if method == "POST"
-      signature_string = timestamp + method + endpoint + params.to_json
+    signature_string = if method == "POST"
+      timestamp + method + endpoint + params.to_json
     else
-      signature_string = timestamp + method + endpoint
+      timestamp + method + endpoint
     end
     hmac_sign = OpenSSL::HMAC.digest(
       "sha256",
