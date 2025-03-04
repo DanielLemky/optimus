@@ -66,7 +66,7 @@ class Optimus
     volume_change = volumes.first.zero? ? 0.0 : ((volumes.last - volumes.first) / volumes.first * 100).round(2)
     {
       trend: ((prices.last - prices.first) / prices.first * 100).round(2),
-      volatility: ((prices.max - prices.min) / prices.min * 100).round(2),
+      volatility: ((prices.max - prices.min) / prices.min * 100).round(2), # Still calculated for Grok, not used for buy
       current_price: prices.last,
       volume_change: volume_change,
       candles: candles
@@ -105,13 +105,13 @@ class Optimus
       current_price = market_data[pair][:current_price]
       candles = market_data[pair][:candles]
 
-      execute_buy(pair, signals[pair], current_price, candles) if should_buy?(pair, signals[pair], candles)
+      execute_buy(pair, signals[pair], current_price, candles) if should_buy?(pair, signals[pair])
       execute_sell(pair, signals[pair], current_price) if should_sell?(pair, signals[pair], current_price)
     end
   end
 
-  def should_buy?(pair, signal, candles)
-    signal == "buy" && @open_positions[pair].length < 3 && volatile?(candles)
+  def should_buy?(pair, signal)
+    signal == "buy" && @open_positions[pair].length < 3
   end
 
   def execute_buy(pair, signal, current_price, candles)
@@ -147,12 +147,6 @@ class Optimus
     @open_positions[pair].clear
     save_positions
     @logger.positions("Updated positions after full sell: #{@open_positions.inspect}")
-  end
-
-  def volatile?(candles)
-    return false if candles.nil? || candles.empty?
-    prices = candles.map { |c| c[:close] }
-    ((prices.max - prices.min) / prices.min * 100) > @config["risk"]["volatility_threshold"]
   end
 
   def calculate_pnl(pair, current_price, position)

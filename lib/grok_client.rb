@@ -13,7 +13,7 @@ class GrokClient
     prompt = build_prompt(data)
     body = {
       model: "grok-2-1212",
-      messages: [ { role: "user", content: prompt } ],
+      messages: [{ role: "user", content: prompt }],
       max_tokens: 150
     }
     response = HTTParty.post(
@@ -34,8 +34,8 @@ class GrokClient
     end
   rescue StandardError => e
     puts "Grok API failed: #{e.message}"
-    log_decision(prompt, { error: e.message }, data.keys.map { |pair| [ pair, "hold" ] }.to_h) if prompt
-    data.keys.map { |pair| [ pair, "hold" ] }.to_h
+    log_decision(prompt, { error: e.message }, data.keys.map { |pair| [pair, "hold"] }.to_h) if prompt
+    data.keys.map { |pair| [pair, "hold"] }.to_h
   end
 
   private
@@ -43,19 +43,11 @@ class GrokClient
   def build_prompt(data)
     candle_count = @config["trade_settings"]["candle_count"]
     interval = @config["trade_settings"]["candle_interval"]
-    interval_minutes = case interval
-    when "1min" then 1
-    when "5min" then 5
-    when "15min" then 15
-    when "30min" then 30
-    when "1hour" then 60
-    else 1
-    end
+    interval_minutes = {"1min" => 1, "5min" => 5, "15min" => 15, "30min" => 30, "1hour" => 60}[interval] || 1
     total_minutes = candle_count * interval_minutes
 
     data_str = data.map do |pair, info|
       trend = info[:trend]
-      volatility = info[:volatility]
       current_price = info[:current_price]
       volume_change = info[:volume_change]
       positions = info[:positions]
@@ -67,10 +59,10 @@ class GrokClient
       else
         ""
       end
-      "#{pair}: Trend (last #{total_minutes} min): #{trend}%, Volatility: #{volatility}%, Volume Change: #{volume_change}%, Current Price: #{current_price}#{position_str}"
+      "#{pair}: Trend (last #{total_minutes} min): #{trend}%, Volume Change: #{volume_change}%, Current Price: #{current_price}#{position_str}"
     end.join("\n")
 
-    @config["grok_settings"]["prompt"].sub("%{data_str}", data_str)
+    @config["grok_settings"]["prompt"].sub("%{data_str}", data_str).sub("%{total_minutes}", total_minutes.to_s)
   end
 
   def parse_response(response, pairs)
@@ -86,7 +78,6 @@ class GrokClient
 
   def log_decision(prompt, response, signals)
     timestamp = Time.now.utc.strftime("%Y-%m-%d %H:%M:%S")
-    # Response: #{response["choices"]&.first&.dig("message", "content") || "N/A"}
     log_entry = <<~LOG
       [#{timestamp}]
       Prompt: #{prompt}
