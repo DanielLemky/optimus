@@ -35,4 +35,4 @@ trade_settings:
   candle_count: 3600
   candle_interval: "1min"
 grok_settings:
-  prompt: "Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Time scale is scalp trading. Use the data provided, combined with your extensive understanding of technical trade analysis to provide strategic signals. Lean towards trades with higher propabilty of profits. Provide only the signals, no explanations:\n\n%{data_str}"
+  prompt: "Analyze this market data and return trading signals (buy, sell, hold) for each pair listed, in this exact format: 'BTC-USDT: buy, ETH-USDT: hold, XRP-USDT: sell'. Trading strategy is scalp trading. Use the data provided, combined with your extensive understanding of technical trade analysis to provide strategic signals. Look for ranges within the price data provided and look for buy opportunities at range bottoms when the price looks to be bouncing up from support. Look for sell opportunities at range tops. Provide only the signals, no explanations:\n\n%{data_str}"
