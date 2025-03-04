@@ -12,13 +12,11 @@ class Optimus
     @kucoin = KucoinClient.new
     @grok = GrokClient.new
     @logger = Logger.new
-    # Initialize all pairs with empty arrays
     @open_positions = Hash[@config["pairs"].keys.map { |pair| [pair.to_s, []] }]
-    # Load from file or merge, then sync with KuCoin
     loaded_positions = load_positions_from_file || {}
     @open_positions.merge!(loaded_positions)
     @logger.positions("Positions from file: #{@open_positions.inspect}")
-    sync_positions_with_kucoin(true)  # Force KuCoin sync at startup
+    sync_positions_with_kucoin(true)
     @logger.positions("Initial positions after sync: #{@open_positions.inspect}")
     log_account_value
   end
@@ -40,14 +38,14 @@ class Optimus
     signals = fetch_trading_signals(market_data)
     @logger.signals("Signals received: #{signals.inspect}")
     execute_trades(signals, market_data)
-    sync_positions_with_kucoin  # Sync after trades
+    sync_positions_with_kucoin
     log_account_value
   end
 
   def fetch_market_data
     pair_data = {}
     @config["pairs"].keys.each do |pair|
-      @open_positions[pair.to_s] ||= []  # Ensure pair exists
+      @open_positions[pair.to_s] ||= []
       pair_data[pair] = fetch_pair_data(pair)
     end
     pair_data
@@ -125,27 +123,27 @@ class Optimus
   def execute_buy(pair, signal, current_price, candles)
     usdt_amount = @config["trade_amount_usdt"] || 5
     amount = (usdt_amount / current_price).round(8)
+    usdt_value = (amount * current_price).round(2)
     @kucoin.place_order(pair, "buy", amount)
     @open_positions[pair.to_s] << { entry_price: current_price, amount: amount, time: Time.now }
-    @logger.trade("BOUGHT -- #{amount} #{pair} at #{current_price}")
-    @logger.info("Bought #{amount} #{pair} at #{current_price}")
+    @logger.trade("BOUGHT -- #{amount} #{pair} at #{current_price} (~#{usdt_value} USDT)")
+    @logger.info("Bought #{amount} #{pair} at #{current_price} (~#{usdt_value} USDT)")
+    if usdt_value < 4.9
+      @logger.warning("Buy under target for #{pair}: Expected #{usdt_amount} USDT, got #{usdt_value} USDT")
+    end
     save_positions
     @logger.positions("Updated positions after buy: #{@open_positions.inspect}")
   end
 
   def should_sell?(pair, signal, current_price)
     pair_str = pair.to_s
-    return false unless @open_positions[pair_str].any?
-    total_amount = @open_positions[pair_str].sum { |pos| pos[:amount] }
-    return false if total_amount <= 0
-
-    avg_entry = @open_positions[pair_str].sum { |pos| pos[:entry_price] || current_price } / @open_positions[pair_str].length
-    profit_percent = ((current_price - avg_entry) / avg_entry * 100).round(2)
-    age_hours = (Time.now - @open_positions[pair_str].first[:time]) / 3600
-    stop_loss = age_hours < 24 ? @config['risk']['stop_loss_short'].to_f : @config['risk']['stop_loss_long'].to_f
-    profit_target = @config['risk']['profit_target'].to_f
-
-    signal == "sell" || profit_percent >= profit_target || profit_percent <= stop_loss
+    unless @open_positions[pair_str].is_a?(Array)
+      @logger.error("Invalid position for #{pair_str}: #{@open_positions[pair_str].inspect}")
+      return false
+    end
+    has_position = @open_positions[pair_str].any? && @open_positions[pair_str].sum { |pos| pos[:amount] } > 0
+    @logger.info("Checking sell for #{pair_str}: signal=#{signal}, has_position=#{has_position}")
+    has_position && signal == "sell"
   end
 
   def execute_sell(pair, signal, current_price)
@@ -194,9 +192,9 @@ class Optimus
       if log_positions != actual
         @logger.warning("Position mismatch for #{pair}: Optimus=#{log_positions}, KuCoin=#{actual}")
         if startup
-          @open_positions[pair] = actual_positions[pair]  # Force KuCoin truth at start
+          @open_positions[pair] = actual_positions[pair]
         elsif log_positions > actual
-          @open_positions[pair].clear  # Trade likely failed—clear excess
+          @open_positions[pair].clear
         end
       end
     end
