@@ -1,4 +1,4 @@
-trade_amount_usdt: 5  # Single value in USDT for all trades
+trade_amount_usdt: 10  # Single value in USDT for all trades
 pairs:
   BTC-USDT: {}
   ETH-USDT: {}
@@ -9,8 +9,8 @@ pairs:
   LTC-USDT: {}
   XLM-USDT: {}
   DOGE-USDT: {}
-  SHIB-USDT: {}
-  PEPE-USDT: {}
+  # SHIB-USDT: {}  # Excluded: fee drag on microcaps
+  # PEPE-USDT: {}  # Excluded: fee drag on microcaps
   # FLOKI-USDT: {}
   # WIF-USDT: {}
 risk:
