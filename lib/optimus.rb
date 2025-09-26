@@ -26,9 +26,9 @@ class Optimus
     @trade_executor = TradeExecutor.new(kucoin: @kucoin, config: @config, logger: @logger)
 
     @open_positions = @position_store.load(@config.pairs.keys)
-    @logger.positions("Positions from store: #{@open_positions.inspect}")
+    @logger.positions("Loaded positions: #{summarize_positions(@open_positions)}")
     sync_positions_with_kucoin(true)
-    @logger.positions("Initial positions after sync: #{@open_positions.inspect}")
+    @logger.positions("Initial positions after sync: #{summarize_positions(@open_positions)}")
     log_account_value
   end
 
@@ -45,7 +45,7 @@ class Optimus
   private
 
   def analyze_all_pairs
-    @logger.positions("Current open positions: #{@open_positions.inspect}")
+    @logger.positions("Current open positions: #{summarize_positions(@open_positions)}")
     market_data = @market_data_service.fetch_all
     signals = @signal_service.fetch_signals(market_data, @open_positions)
     @logger.signals("Signals received: #{signals.inspect}")
@@ -60,10 +60,11 @@ class Optimus
     positions_updated = @trade_executor.execute(signals, market_data, @open_positions, balances: balances)
     if positions_updated
       persist_positions
-      @logger.positions("Updated positions: #{@open_positions.inspect}")
+      @logger.positions("Updated positions: #{summarize_positions(@open_positions)}")
     end
     sync_positions_with_kucoin
     log_account_value
+    log_cycle_summary
   end
 
   def sync_positions_with_kucoin(startup = false)
@@ -100,7 +101,7 @@ class Optimus
       actual = actual_positions[pair].map { |p| p[:amount] }.sum
       min_size = @kucoin.symbol_rule_for(pair)["min_size"]
       if log_positions != actual
-        @logger.warning("Position mismatch for #{pair}: Optimus=#{log_positions}, KuCoin=#{actual}, min_size=#{min_size}")
+    @logger.warning("Position mismatch for #{pair}: Optimus=#{log_positions}, KuCoin=#{actual}, min_size=#{min_size}")
         if startup || (actual > 0 && actual < min_size)
           @logger.info("Syncing position for #{pair}: Setting to #{actual > 0 && actual < min_size ? 0 : actual}")
           @open_positions[pair] = actual > 0 && actual < min_size ? [] : actual_positions[pair]
@@ -110,6 +111,7 @@ class Optimus
       end
     end
     persist_positions
+    @logger.positions("Post-sync positions: #{summarize_positions(@open_positions)}")
   end
 
   def fetch_account_value
@@ -117,7 +119,8 @@ class Optimus
     trade_settings = @config.trade_settings
     snapshot = {
       total: 0.0,
-      totals: { available: 0.0, holds: 0.0 }
+      totals: { available: 0.0, holds: 0.0 },
+      breakdown: []
     }
     price_cache = {}
 
@@ -147,6 +150,7 @@ class Optimus
       snapshot[:totals][:available] += available_usdt
       snapshot[:totals][:holds] += holds_usdt
       snapshot[:total] += total_usdt
+      snapshot[:breakdown] << { currency: currency, available_usdt: available_usdt, holds_usdt: holds_usdt }
     end
 
     snapshot
@@ -161,9 +165,40 @@ class Optimus
     message = "Total=#{format('%.4f', total)} USDT | Available=#{format('%.4f', total_available)} USDT | Holds=#{format('%.4f', total_holds)} USDT"
 
     @logger.account_value(message)
+    snapshot
   end
 
   def persist_positions
     @position_store.save(@open_positions)
+  end
+
+  def summarize_positions(positions_hash)
+    summary = positions_hash.each_with_object([]) do |(pair, positions), acc|
+      next unless positions.is_a?(Array) && positions.any?
+
+      total_amount = positions.sum { |pos| pos[:amount].to_f }
+      avg_entry = average_entry_price(positions)
+      target = positions.first[:target_price]
+      target_str = target ? " target #{format('%.4f', target)}" : ""
+      acc << "#{pair}: #{format('%.6f', total_amount)} @ #{format('%.4f', avg_entry)}#{target_str}"
+    end
+
+    summary.empty? ? "none" : summary.join(" | ")
+  end
+
+  def average_entry_price(positions)
+    total_amount = positions.sum { |pos| pos[:amount].to_f }
+    return 0 if total_amount.zero?
+
+    weighted_sum = positions.sum do |pos|
+      pos[:amount].to_f * (pos[:entry_price] || 0).to_f
+    end
+    weighted_sum / total_amount
+  end
+
+  def log_cycle_summary
+    balances_snapshot = fetch_account_value
+    total_positions = @open_positions.sum { |_pair, positions| Array(positions).count { |pos| pos[:amount].to_f.positive? } }
+    @logger.info("Cycle complete ☑️ Total=#{format('%.4f', balances_snapshot[:total])} USDT | Positions=#{total_positions}")
   end
 end
