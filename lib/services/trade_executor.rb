@@ -21,12 +21,12 @@ class TradeExecutor
     @config.pairs.keys.each do |pair|
       pair_key = pair.to_s
       open_positions[pair_key] ||= []
-      signal = signals[pair]
+      signal_info = signals[pair] || { action: "hold", target_price: nil }
       info = market_data[pair] || {}
       current_price = info[:current_price].to_f
 
-      updated |= execute_buy(pair, signal, current_price, open_positions)
-      updated |= execute_sell(pair, signal, current_price, open_positions, balances)
+      updated |= execute_buy(pair, signal_info, current_price, open_positions)
+      updated |= execute_sell(pair, signal_info, current_price, open_positions, balances)
     end
 
     updated
@@ -34,8 +34,8 @@ class TradeExecutor
 
   private
 
-  def execute_buy(pair, signal, current_price, open_positions)
-    return false unless should_buy?(signal, open_positions[pair.to_s])
+  def execute_buy(pair, signal_info, current_price, open_positions)
+    return false unless should_buy?(signal_info, open_positions[pair.to_s])
     if current_price <= 0
       @logger&.warning("Cannot place buy order for #{pair} without a valid price")
       return false
@@ -49,9 +49,14 @@ class TradeExecutor
       if response.success? && response.parsed_response["code"] == "200000"
         order_id = response.parsed_response["data"]["orderId"]
         estimated_amount = (usdt_amount / current_price).round(8)
-        open_positions[pair.to_s] << { entry_price: current_price, amount: estimated_amount, time: Time.now }
-        @logger&.info("Buy order placed successfully for #{pair}: Order ID #{order_id}, Estimated Amount #{estimated_amount} at #{current_price} (~#{usdt_amount} USDT)")
-        @logger&.trade("BOUGHT -- #{estimated_amount} #{pair} at #{current_price} (~#{usdt_amount} USDT)")
+        target_price = extract_target_price(signal_info)
+        unless target_price
+          @logger&.warning("No target price supplied for #{pair} buy signal; storing position without explicit target")
+        end
+        open_positions[pair.to_s] << { entry_price: current_price, amount: estimated_amount, target_price: target_price, time: Time.now }
+        log_target = target_price ? " target=#{target_price}" : ""
+        @logger&.info("Buy order placed successfully for #{pair}: Order ID #{order_id}, Estimated Amount #{estimated_amount} at #{current_price} (~#{usdt_amount} USDT)#{log_target}")
+        @logger&.trade("BOUGHT -- #{estimated_amount} #{pair} at #{current_price} (~#{usdt_amount} USDT)#{log_target}")
         true
       else
         error_msg = response.parsed_response ? "#{response.parsed_response['code']} - #{response.parsed_response['msg']}" : "No response"
@@ -64,8 +69,8 @@ class TradeExecutor
     end
   end
 
-  def execute_sell(pair, signal, current_price, open_positions, balances)
-    return false unless should_sell?(signal, open_positions[pair.to_s])
+  def execute_sell(pair, signal_info, current_price, open_positions, balances)
+    return false unless should_sell?(signal_info, open_positions[pair.to_s])
 
     pair_str = pair.to_s
     total_amount = open_positions[pair_str].sum { |pos| pos[:amount] }
@@ -111,12 +116,12 @@ class TradeExecutor
     end
   end
 
-  def should_buy?(signal, positions)
-    signal == "buy" && Array(positions).length < 3
+  def should_buy?(signal_info, positions)
+    signal_info[:action] == "buy" && Array(positions).length < 3
   end
 
-  def should_sell?(signal, positions)
-    return false unless signal == "sell"
+  def should_sell?(signal_info, positions)
+    return false unless signal_info[:action] == "sell"
 
     positions.is_a?(Array) && positions.any? && positions.sum { |pos| pos[:amount] } > 0
   end
@@ -133,5 +138,12 @@ class TradeExecutor
   def calculate_pnl(current_price, position)
     entry_price = position[:entry_price] || current_price
     ((current_price - entry_price) * position[:amount]).round(6)
+  end
+
+  def extract_target_price(signal_info)
+    target = signal_info[:target_price]
+    return nil unless target && target.positive?
+
+    target
   end
 end

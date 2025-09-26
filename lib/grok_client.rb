@@ -59,7 +59,9 @@ class GrokClient
       position_str = if positions
         "\nPositions:\n" + positions.map do |p|
           entry_price = p[:entry_price] || current_price
-          "Bought #{p[:amount]} #{pair} at #{entry_price} on #{p[:entry_time]}"
+          target = p[:target_price]
+          target_clause = target ? " target #{target}" : ""
+          "Bought #{p[:amount]} #{pair} at #{entry_price}#{target_clause} on #{p[:entry_time]}"
         end.join("\n")
       else
         ""
@@ -90,10 +92,23 @@ class GrokClient
     content = response["choices"]&.first&.dig("message", "content")&.strip || ""
     signals = {}
     content.split(",").each do |pair_signal|
-      pair, signal = pair_signal.split(":").map(&:strip)
-      signals[pair] = signal&.downcase if pair && signal && pairs.include?(pair)
+      pair, action_segment = pair_signal.split(":").map(&:strip)
+      next unless pair && action_segment && pairs.include?(pair)
+
+      action, target = action_segment.split("@").map(&:strip)
+      action = action&.downcase
+      target_price = target ? target.to_f : nil
+
+      signals[pair] = {
+        action: action,
+        target_price: target_price
+      }
     end
-    pairs.each { |pair| signals[pair] ||= "hold" }
+
+    pairs.each do |pair|
+      signals[pair] ||= { action: "hold", target_price: nil }
+    end
+
     signals
   end
 

@@ -42,6 +42,7 @@ class SignalService
           {
             entry_price: pos[:entry_price],
             amount: pos[:amount],
+            target_price: pos[:target_price],
             entry_time: pos[:time].utc.strftime("%Y-%m-%d %H:%M:%S")
           }
         end

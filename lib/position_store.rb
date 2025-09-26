@@ -17,6 +17,7 @@ class PositionStore
         {
           entry_price: pos[:entry_price]&.to_f,
           amount: pos[:amount].to_f,
+          target_price: pos[:target_price]&.to_f,
           time: Time.parse(pos[:time])
         }
       end
@@ -39,6 +40,7 @@ class PositionStore
         {
           entry_price: pos[:entry_price],
           amount: pos[:amount],
+          target_price: pos[:target_price],
           time: iso_time
         }
       end
