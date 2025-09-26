@@ -22,7 +22,7 @@ class Optimus
     @kucoin = kucoin_client || KucoinClient.new(logger: @logger)
     @grok = grok_client || GrokClient.new(config: @config, logger: @logger)
     @market_data_service = MarketDataService.new(kucoin: @kucoin, config: @config, logger: @logger)
-    @signal_service = SignalService.new(grok_client: @grok, config: @config)
+    @signal_service = SignalService.new(grok_client: @grok, config: @config, logger: @logger)
     @trade_executor = TradeExecutor.new(kucoin: @kucoin, config: @config, logger: @logger)
 
     @open_positions = @position_store.load(@config.pairs.keys)

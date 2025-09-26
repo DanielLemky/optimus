@@ -1,14 +1,18 @@
 class SignalService
   MIN_POSITION_VALUE = 0.01
 
-  def initialize(grok_client:, config:)
+  def initialize(grok_client:, config:, logger: nil)
     @grok = grok_client
     @config = config
+    @logger = logger
   end
 
   def fetch_signals(market_data, open_positions)
     payload = build_payload(market_data, open_positions)
     @grok.analyze_market(payload)
+  rescue GrokClient::MissingTargetsError => e
+    @logger&.warning("Grok response missing targets; defaulting to HOLD for: #{e.pairs.join(', ')}")
+    hold_all_signals
   end
 
   private
@@ -56,6 +60,12 @@ class SignalService
     positions.select do |pos|
       entry_price = pos[:entry_price] || current_price
       (pos[:amount].to_f * entry_price.to_f) >= MIN_POSITION_VALUE
+    end
+  end
+
+  def hold_all_signals
+    @config.pairs.keys.each_with_object({}) do |pair, acc|
+      acc[pair] = { action: "hold", target_price: nil }
     end
   end
 end

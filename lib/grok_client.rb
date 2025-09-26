@@ -4,6 +4,8 @@ require "json"
 class GrokClient
   BASE_URL = "https://api.x.ai/v1/".freeze
 
+  attr_reader :logger
+
   def initialize(config:, api_key: nil, logger: nil)
     @config = config
     @api_key = api_key || ENV["GROK_API_KEY"]
@@ -16,7 +18,8 @@ class GrokClient
     body = {
       model: "grok-4-fast-non-reasoning",
       messages: [{ role: "user", content: prompt }],
-      max_tokens: 150
+      max_tokens: 300,
+      response_format: json_response_schema
     }
     response = HTTParty.post(
       "#{BASE_URL}chat/completions",
@@ -34,9 +37,14 @@ class GrokClient
     else
       raise "Grok API error: #{response.code} - #{response.body}"
     end
+  rescue MissingTargetsError => e
+    @logger&.warning("Grok response missing targets for: #{e.pairs.join(', ')}")
+    raise e
   rescue StandardError => e
     @logger&.error("Grok API failed: #{e.message}")
-    fallback = data.keys.map { |pair| [pair, "hold"] }.to_h
+    fallback = data.keys.each_with_object({}) do |pair, acc|
+      acc[pair] = { action: "hold", target_price: nil }
+    end
     log_decision(prompt, { error: e.message }, fallback) if prompt
     fallback
   end
@@ -89,15 +97,29 @@ class GrokClient
   end
 
   def parse_response(response, pairs)
-    content = response["choices"]&.first&.dig("message", "content")&.strip || ""
-    signals = {}
-    content.split(",").each do |pair_signal|
-      pair, action_segment = pair_signal.split(":").map(&:strip)
-      next unless pair && action_segment && pairs.include?(pair)
+    content = response["choices"]&.first&.dig("message", "content")
+    raise "Missing Grok response content" unless content
 
-      action, target = action_segment.split("@").map(&:strip)
-      action = action&.downcase
+    payload = content.is_a?(String) ? JSON.parse(content) : content
+    signal_items = payload.is_a?(Hash) ? payload["signals"] || [] : []
+    missing_targets = []
+
+    signals = {}
+    signal_items.each do |item|
+      pair = item["pair"]
+      action = item["action"]&.downcase
+      unless %w[buy sell hold].include?(action)
+        @logger&.warning("Grok returned invalid action '#{item['action']}' for #{pair}")
+        next
+      end
+      target = item.key?("target") ? item["target"] : item["target_price"]
+      next unless pair && pairs.include?(pair)
+
       target_price = target ? target.to_f : nil
+      if action == "buy" && (target_price.nil? || target_price <= 0)
+        missing_targets << pair
+        next
+      end
 
       signals[pair] = {
         action: action,
@@ -108,6 +130,8 @@ class GrokClient
     pairs.each do |pair|
       signals[pair] ||= { action: "hold", target_price: nil }
     end
+
+    raise MissingTargetsError.new(missing_targets) if missing_targets.any?
 
     signals
   end
@@ -120,5 +144,43 @@ class GrokClient
       ---
     LOG
     File.open("logs/grok_decisions.log", "a") { |f| f.puts log_entry }
+  end
+
+  def json_response_schema
+    {
+      type: "json_schema",
+      json_schema: {
+        name: "signal_response",
+        schema: {
+          type: "object",
+          required: ["signals"],
+          properties: {
+            signals: {
+              type: "array",
+              items: {
+                type: "object",
+                required: ["pair", "action"],
+                properties: {
+                  pair: { type: "string" },
+                  action: { type: "string", enum: %w[buy sell hold] },
+                  target: { anyOf: [{ type: "number" }, { type: "null" }] }
+                },
+                additionalProperties: false
+              }
+            }
+          },
+          additionalProperties: false
+        }
+      }
+    }
+  end
+
+  class MissingTargetsError < StandardError
+    attr_reader :pairs
+
+    def initialize(pairs)
+      super("Missing targets for: #{pairs.join(', ')}")
+      @pairs = pairs
+    end
   end
 end
