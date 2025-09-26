@@ -122,6 +122,25 @@ class KucoinClient
     response.success? ? response.parsed_response["items"] : []
   end
 
+  def get_order(order_id)
+    endpoint = "/api/v1/orders/#{order_id}"
+    timestamp = (Time.now.to_i * 1000).to_s
+    headers = sign_request(endpoint, {}, timestamp, "GET")
+    response = HTTParty.get(
+      "#{BASE_URL}#{endpoint}",
+      headers: headers
+    )
+    if response.success?
+      response.parsed_response["data"]
+    else
+      @logger&.error("Failed to fetch order #{order_id}: #{response.code} - #{response.body}")
+      nil
+    end
+  rescue StandardError => e
+    @logger&.error("Error fetching order #{order_id}: #{e.message}")
+    nil
+  end
+
   def fetch_symbol_rules
     response = HTTParty.get("#{BASE_URL}/api/v1/symbols")
     if response.success?

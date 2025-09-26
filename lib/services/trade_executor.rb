@@ -25,8 +25,15 @@ class TradeExecutor
       info = market_data[pair] || {}
       current_price = info[:current_price].to_f
 
-      updated |= execute_buy(pair, signal_info, current_price, open_positions)
-      updated |= execute_sell(pair, signal_info, current_price, open_positions, balances)
+      if execute_buy(pair, signal_info, current_price, open_positions)
+        balances = account_balances
+        updated = true
+      end
+
+      if execute_sell(pair, signal_info, current_price, open_positions, balances)
+        balances = account_balances
+        updated = true
+      end
     end
 
     updated
@@ -68,15 +75,20 @@ class TradeExecutor
       response = @kucoin.place_order(pair, "buy", nil, usdt_amount)
       if response.success? && response.parsed_response["code"] == "200000"
         order_id = response.parsed_response["data"]["orderId"]
-        estimated_amount = (usdt_amount / current_price).round(8)
+        estimated_amount = current_price.positive? ? (usdt_amount / current_price).round(8) : 0.0
         target_price = extract_target_price(signal_info)
         unless target_price
           @logger&.warning("No target price supplied for #{pair} buy signal; storing position without explicit target")
         end
-        open_positions[pair.to_s] << { entry_price: current_price, amount: estimated_amount, target_price: target_price, time: Time.now }
+        position = build_position_from_order(pair, order_id, current_price, target_price, estimated_amount)
+        open_positions[pair.to_s] << position
         log_target = target_price ? " target=#{target_price}" : ""
-        @logger&.info("Buy order placed successfully for #{pair}: Order ID #{order_id}, Estimated Amount #{estimated_amount} at #{current_price} (~#{usdt_amount} USDT)#{log_target}")
-        @logger&.trade("BOUGHT -- #{estimated_amount} #{pair} at #{current_price} (~#{usdt_amount} USDT)#{log_target}")
+        @logger&.info(
+          "Buy order placed successfully for #{pair}: Order ID #{order_id}, Amount #{format('%.8f', position[:amount])} at #{format('%.6f', position[:entry_price])} (~#{usdt_amount} USDT)#{log_target}"
+        )
+        @logger&.trade(
+          "BOUGHT -- #{position[:amount]} #{pair} at #{position[:entry_price]} (~#{usdt_amount} USDT)#{log_target}"
+        )
         true
       else
         error_msg = response.parsed_response ? "#{response.parsed_response['code']} - #{response.parsed_response['msg']}" : "No response"
@@ -126,6 +138,54 @@ class TradeExecutor
     target
   end
 
+  def build_position_from_order(pair, order_id, fallback_price, target_price, estimated_amount)
+    details = fetch_order_details(order_id)
+    if details && details[:size].to_f.positive?
+      amount = details[:size].to_f
+      entry_price = derive_price(details, fallback_price)
+      timestamp = details[:filled_at] ? Time.at(details[:filled_at] / 1000.0) : Time.now
+      {
+        entry_price: entry_price,
+        amount: amount,
+        target_price: target_price,
+        time: timestamp
+      }
+    else
+      @logger&.warning("Unable to reconcile filled amount for #{pair} order #{order_id}; using estimate")
+      {
+        entry_price: fallback_price,
+        amount: estimated_amount,
+        target_price: target_price,
+        time: Time.now
+      }
+    end
+  end
+
+  def fetch_order_details(order_id)
+    order = @kucoin.get_order(order_id)
+    return nil unless order
+
+    {
+      size: order["dealSize"]&.to_f,
+      funds: order["dealFunds"]&.to_f,
+      price: order["dealPrice"]&.to_f,
+      filled_at: order["updatedAt"] || order["createdAt"]
+    }
+  end
+
+  def derive_price(details, fallback_price)
+    price = details[:price].to_f
+    return price if price.positive?
+
+    funds = details[:funds].to_f
+    size = details[:size].to_f
+    if funds.positive? && size.positive?
+      funds / size
+    else
+      fallback_price
+    end
+  end
+
   def sell_positions(pair, open_positions, balances, current_price:, reason:)
     pair_str = pair.to_s
     positions = open_positions[pair_str]
@@ -170,6 +230,15 @@ class TradeExecutor
       response = @kucoin.place_order(pair, "sell", total_amount)
       if response.success? && response.parsed_response["code"] == "200000"
         order_id = response.parsed_response["data"]["orderId"]
+        order_details = fetch_order_details(order_id)
+        if order_details && order_details[:size].to_f.positive?
+          filled_amount = order_details[:size].to_f
+          sell_price = derive_price(order_details, sell_price)
+          if (filled_amount - total_amount).abs > 1e-12
+            @logger&.warning("#{pair} #{reason} sell filled #{filled_amount}, requested #{total_amount}")
+          end
+          total_amount = filled_amount
+        end
         total_pnl = positions.sum { |pos| calculate_pnl(sell_price, pos) }
         @logger&.info("Sell order placed successfully for #{pair} (#{reason}): Order ID #{order_id}, Amount #{total_amount} at #{sell_price}")
         @logger&.trade("SOLD -- #{total_amount} #{pair} at #{sell_price} -- P&L: #{total_pnl} (#{reason})")
