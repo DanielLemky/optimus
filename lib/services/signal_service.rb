@@ -1,0 +1,49 @@
+class SignalService
+  MIN_POSITION_VALUE = 0.01
+
+  def initialize(grok_client:, config:)
+    @grok = grok_client
+    @config = config
+  end
+
+  def fetch_signals(market_data, open_positions)
+    payload = build_payload(market_data, open_positions)
+    @grok.analyze_market(payload)
+  end
+
+  private
+
+  def build_payload(market_data, open_positions)
+    @config.pairs.keys.each_with_object({}) do |pair, acc|
+      pair_str = pair.to_s
+      info = market_data[pair] || {}
+      acc[pair] = {
+        trend: info.fetch(:trend, 0.0),
+        volatility: info.fetch(:volatility, 0.0),
+        current_price: info.fetch(:current_price, 0.0),
+        volume_change: info.fetch(:volume_change, 0.0),
+        candles: info[:candles]
+      }
+
+      positions = significant_positions(open_positions[pair_str], acc[pair][:current_price])
+      if positions.any?
+        acc[pair][:positions] = positions.map do |pos|
+          {
+            entry_price: pos[:entry_price],
+            amount: pos[:amount],
+            entry_time: pos[:time].utc.strftime("%Y-%m-%d %H:%M:%S")
+          }
+        end
+      end
+    end
+  end
+
+  def significant_positions(positions, current_price)
+    return [] unless positions.is_a?(Array)
+
+    positions.select do |pos|
+      entry_price = pos[:entry_price] || current_price
+      (pos[:amount].to_f * entry_price.to_f) >= MIN_POSITION_VALUE
+    end
+  end
+end

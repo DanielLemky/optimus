@@ -11,8 +11,8 @@ pairs:
   DOGE-USDT: {}
   SHIB-USDT: {}
   PEPE-USDT: {}
-  FLOKI-USDT: {}
-  WIF-USDT: {}
+  # FLOKI-USDT: {}
+  # WIF-USDT: {}
 risk:
   profit_target: 0.75
   stop_loss_short: -0.5

@@ -5,8 +5,14 @@ require "debug"
 
 class KucoinClient
   BASE_URL = "https://api.kucoin.com"
+  DEFAULT_SYMBOL_RULE = {
+    "min_size" => 0.00000001,
+    "increment" => 0.00000001,
+    "quote_increment" => 0.000001
+  }.freeze
 
-  def initialize(api_key = nil, api_secret = nil, api_passphrase = nil)
+  def initialize(api_key: nil, api_secret: nil, api_passphrase: nil, logger: nil)
+    @logger = logger
     @api_key = api_key || ENV["KUCOIN_API_KEY"]
     @api_secret = api_secret || ENV["KUCOIN_API_SECRET"]
     @api_passphrase = api_passphrase || ENV["KUCOIN_API_PASSPHRASE"]
@@ -14,9 +20,10 @@ class KucoinClient
     begin
       @symbol_rules = fetch_symbol_rules
       debug_pairs = %w[ETH-USDT ADA-USDT SOL-USDT LTC-USDT DOGE-USDT SHIB-USDT PEPE-USDT FLOKI-USDT BTC-USDT WIF-USDT AVAX-USDT]
-      puts "Key symbol rules: #{@symbol_rules.select { |k, _| debug_pairs.include?(k) }.map { |k, v| [k, v.slice('min_size', 'increment', 'quote_increment')] }.to_h.inspect}"
+      message = "Key symbol rules: #{@symbol_rules.select { |k, _| debug_pairs.include?(k) }.map { |k, v| [k, v.slice('min_size', 'increment', 'quote_increment')] }.to_h.inspect}"
+      @logger&.info(message)
     rescue StandardError => e
-      puts "Failed to fetch symbol rules: #{e.message}"
+      @logger&.warning("Failed to fetch symbol rules: #{e.message}")
       @symbol_rules = {}
     end
   end
@@ -39,7 +46,7 @@ class KucoinClient
   def place_order(pair, side, amount = nil, funds = nil, price = nil)
     endpoint = "/api/v1/orders"
     timestamp = (Time.now.to_i * 1000).to_s
-    rules = @symbol_rules[pair] || { "min_size" => 0.00000001, "increment" => 0.00000001, "quote_increment" => 0.000001 }
+    rules = symbol_rule_for(pair)
     min_size = rules["min_size"]
     increment = rules["increment"]
     quote_increment = rules["quote_increment"]
@@ -52,17 +59,17 @@ class KucoinClient
     }
 
     if price  # Limit order
-      puts "Placing limit #{side} order for #{pair}: amount=#{amount}, price=#{price}"
+      @logger&.info("Placing limit #{side} order for #{pair}: amount=#{amount}, price=#{price}")
       adjusted_amount = [amount, min_size].max
       adjusted_amount = format("%.#{decimal_places(increment)}f", adjusted_amount.to_f)
       params[:size] = adjusted_amount.to_s
       params[:price] = price.to_s
     elsif side == "buy" && funds  # Market buy with funds
-      puts "Placing market buy order for #{pair}: funds=#{funds}, quote_increment=#{quote_increment}"
+      @logger&.info("Placing market buy order for #{pair}: funds=#{funds}, quote_increment=#{quote_increment}")
       adjusted_funds = (funds / quote_increment).round * quote_increment
       params[:funds] = adjusted_funds.to_s
     else  # Market sell or fallback
-      puts "Placing market #{side} order for #{pair}: amount=#{amount}, min_size=#{min_size}, increment=#{increment}"
+      @logger&.info("Placing market #{side} order for #{pair}: amount=#{amount}, min_size=#{min_size}, increment=#{increment}")
       adjusted_amount = [amount, min_size].max
       adjusted_amount = format("%.#{decimal_places(increment)}f", adjusted_amount.to_f)
       params[:size] = adjusted_amount.to_s
@@ -74,7 +81,7 @@ class KucoinClient
       body: params.to_json,
       headers: headers
     )
-    puts "Order response for #{pair}: #{response.parsed_response.inspect}"
+    @logger&.info("Order response for #{pair}: #{response.parsed_response.inspect}")
     response
   end
 
@@ -132,6 +139,10 @@ class KucoinClient
     else
       raise "Failed to fetch symbol rules: #{response.code} - #{response.body}"
     end
+  end
+
+  def symbol_rule_for(pair)
+    @symbol_rules[pair] || DEFAULT_SYMBOL_RULE
   end
 
   private

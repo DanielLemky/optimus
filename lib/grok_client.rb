@@ -1,11 +1,13 @@
 require "httparty"
+require "json"
 
 class GrokClient
-  BASE_URL = "https://api.x.ai/v1/"
+  BASE_URL = "https://api.x.ai/v1/".freeze
 
-  def initialize
-    @api_key = ENV["GROK_API_KEY"]
-    @config = YAML.load_file("config/config.yml")
+  def initialize(config:, api_key: nil, logger: nil)
+    @config = config
+    @api_key = api_key || ENV["GROK_API_KEY"]
+    @logger = logger
     raise "Missing Grok API key" unless @api_key
   end
 
@@ -33,16 +35,18 @@ class GrokClient
       raise "Grok API error: #{response.code} - #{response.body}"
     end
   rescue StandardError => e
-    puts "Grok API failed: #{e.message}"
-    log_decision(prompt, { error: e.message }, data.keys.map { |pair| [pair, "hold"] }.to_h) if prompt
-    data.keys.map { |pair| [pair, "hold"] }.to_h
+    @logger&.error("Grok API failed: #{e.message}")
+    fallback = data.keys.map { |pair| [pair, "hold"] }.to_h
+    log_decision(prompt, { error: e.message }, fallback) if prompt
+    fallback
   end
 
   private
 
   def build_prompt(data)
-    candle_count = @config["trade_settings"]["candle_count"]
-    interval = @config["trade_settings"]["candle_interval"]
+    trade_settings = @config.trade_settings
+    candle_count = trade_settings["candle_count"]
+    interval = trade_settings["candle_interval"]
     interval_minutes = {"1min" => 1, "5min" => 5, "15min" => 15, "30min" => 30, "1hour" => 60}[interval] || 1
     total_minutes = candle_count * interval_minutes
 
@@ -62,12 +66,11 @@ class GrokClient
       "#{pair}: Trend (last #{total_minutes} min): #{trend}%, Volume Change: #{volume_change}%, Current Price: #{current_price}#{position_str}"
     end.join("\n")
 
-    @config["grok_settings"]["prompt"]
+    @config.grok_prompt
       .sub("%{data_str}", data_str)
       .sub("%{total_minutes}", total_minutes.to_s)
       .sub("%{candle_count}", candle_count.to_s)
   end
-
 
   def parse_response(response, pairs)
     content = response["choices"]&.first&.dig("message", "content")&.strip || ""
@@ -89,32 +92,4 @@ class GrokClient
     LOG
     File.open("logs/grok_decisions.log", "a") { |f| f.puts log_entry }
   end
-end
-
-def build_prompt(data)
-  candle_count = @config["trade_settings"]["candle_count"]
-  interval = @config["trade_settings"]["candle_interval"]
-  interval_minutes = {"1min" => 1, "5min" => 5, "15min" => 15, "30min" => 30, "1hour" => 60}[interval] || 1
-  total_minutes = candle_count * interval_minutes
-
-  data_str = data.map do |pair, info|
-    trend = info[:trend]
-    current_price = info[:current_price]
-    volume_change = info[:volume_change]
-    positions = info[:positions]
-    position_str = if positions
-      "\nPositions:\n" + positions.map do |p|
-        entry_price = p[:entry_price] || current_price
-        "Bought #{p[:amount]} #{pair} at #{entry_price} on #{p[:entry_time]}"
-      end.join("\n")
-    else
-      ""
-    end
-    "#{pair}: Trend (last #{total_minutes} min): #{trend}%, Volume Change: #{volume_change}%, Current Price: #{current_price}#{position_str}"
-  end.join("\n")
-
-  @config["grok_settings"]["prompt"]
-    .sub("%{data_str}", data_str)
-    .sub("%{total_minutes}", total_minutes.to_s)
-    .sub("%{candle_count}", candle_count.to_s)
 end
