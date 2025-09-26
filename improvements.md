@@ -11,4 +11,4 @@
 2. ✅ Treat Grok `buy` signals missing targets as invalid (retry or downgrade to `hold`) so new positions always have objectives.
 3. ✅ Reconcile filled amounts immediately after orders by fetching order details/balances to keep tracked sizes accurate.
 4. Auto-clear or ignore dust positions below KuCoin `min_size` to eliminate recurring sync warnings.
-5. When syncing balances, backfill entry price/time estimates (from trades or latest candles) so logs and P&L stay meaningful.
+5. ✅ When syncing balances, backfill entry price/time estimates (from trades or latest candles) so logs and P&L stay meaningful.

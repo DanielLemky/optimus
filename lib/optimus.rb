@@ -80,15 +80,18 @@ class Optimus
 
       candles = @kucoin.get_candles(pair, trade_settings["candle_interval"], 1)
       current_price = candles&.first&.dig(:close) || 0.0
+      timestamp = candles&.first&.dig(:time)
       position_value = available * current_price
 
       if position_value >= 0.01
         pair_str = pair.to_s
         if startup || @open_positions[pair_str].empty?
-          actual_positions[pair_str] << { entry_price: nil, amount: available, time: Time.now }
+          actual_positions[pair_str] << synced_position_snapshot(current_price, available, timestamp)
         else
           actual_positions[pair_str] = @open_positions[pair_str].map do |pos|
             pos[:amount] = available if pos[:amount] > available
+            pos[:entry_price] ||= current_price
+            pos[:time] ||= timestamp || Time.now
             pos
           end
         end
@@ -207,5 +210,14 @@ class Optimus
     balances_snapshot = fetch_account_value
     total_positions = @open_positions.sum { |_pair, positions| Array(positions).count { |pos| pos[:amount].to_f.positive? } }
     @logger.info("Cycle complete ☑️ Total=#{format('%.4f', balances_snapshot[:total])} USDT | Positions=#{total_positions}")
+  end
+
+  def synced_position_snapshot(current_price, amount, timestamp)
+    {
+      entry_price: current_price,
+      amount: amount,
+      target_price: nil,
+      time: timestamp || Time.now
+    }
   end
 end
