@@ -81,7 +81,7 @@ class Optimus
       candles = @kucoin.get_candles(pair, trade_settings["candle_interval"], 1)
       current_price = candles&.first&.dig(:close) || 0.0
       position_value = available * current_price
-      
+
       if position_value >= 0.01
         pair_str = pair.to_s
         if startup || @open_positions[pair_str].empty?
@@ -92,6 +92,8 @@ class Optimus
             pos
           end
         end
+      else
+        @logger.warning("Ignoring #{pair} position during sync: #{available} at #{current_price} (#{position_value}) < $0.01 threshold")
       end
     end
 
@@ -101,12 +103,17 @@ class Optimus
       actual = actual_positions[pair].map { |p| p[:amount] }.sum
       min_size = @kucoin.symbol_rule_for(pair)["min_size"]
       if log_positions != actual
-    @logger.warning("Position mismatch for #{pair}: Optimus=#{log_positions}, KuCoin=#{actual}, min_size=#{min_size}")
-        if startup || (actual > 0 && actual < min_size)
-          @logger.info("Syncing position for #{pair}: Setting to #{actual > 0 && actual < min_size ? 0 : actual}")
-          @open_positions[pair] = actual > 0 && actual < min_size ? [] : actual_positions[pair]
-        elsif log_positions > actual
-          @open_positions[pair].clear
+        if actual > 0 && actual < min_size
+          @logger.info("Clearing #{pair} dust position below min_size #{min_size}: #{actual}")
+          @open_positions[pair] = []
+        else
+          @logger.warning("Position mismatch for #{pair}: Optimus=#{log_positions}, KuCoin=#{actual}, min_size=#{min_size}")
+          if startup || actual.positive?
+            @logger.info("Syncing position for #{pair}: Setting to #{actual}")
+            @open_positions[pair] = actual_positions[pair]
+          elsif log_positions > actual
+            @open_positions[pair].clear
+          end
         end
       end
     end
