@@ -25,6 +25,17 @@ class SignalService
         candles: info[:candles]
       }
 
+      if info[:contexts].is_a?(Hash)
+        acc[pair][:contexts] = info[:contexts].each_with_object({}) do |(interval, ctx), context_hash|
+          context_hash[interval] = {
+            trend: ctx[:trend],
+            volatility: ctx[:volatility],
+            volume_change: ctx[:volume_change],
+            current_price: ctx[:current_price]
+          }
+        end
+      end
+
       positions = significant_positions(open_positions[pair_str], acc[pair][:current_price])
       if positions.any?
         acc[pair][:positions] = positions.map do |pos|

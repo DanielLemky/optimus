@@ -55,6 +55,7 @@ class GrokClient
       current_price = info[:current_price]
       volume_change = info[:volume_change]
       positions = info[:positions]
+      contexts = info[:contexts]
       position_str = if positions
         "\nPositions:\n" + positions.map do |p|
           entry_price = p[:entry_price] || current_price
@@ -63,13 +64,26 @@ class GrokClient
       else
         ""
       end
-      "#{pair}: Trend (last #{total_minutes} min): #{trend}%, Volume Change: #{volume_change}%, Current Price: #{current_price}#{position_str}"
+      context_str = format_contexts(contexts)
+      "#{pair}: Trend (last #{total_minutes} min): #{trend}%, Volume Change: #{volume_change}%, Current Price: #{current_price}#{context_str}#{position_str}"
     end.join("\n")
 
     @config.grok_prompt
       .sub("%{data_str}", data_str)
       .sub("%{total_minutes}", total_minutes.to_s)
       .sub("%{candle_count}", candle_count.to_s)
+  end
+
+  def format_contexts(contexts)
+    return "" unless contexts.is_a?(Hash) && contexts.any?
+
+    summary = contexts.map do |interval, snapshot|
+      trend = snapshot[:trend]
+      volatility = snapshot[:volatility]
+      "#{interval}: trend #{trend}% vol #{volatility}%"
+    end.join(" | ")
+
+    "\nHigher-Timeframe: #{summary}"
   end
 
   def parse_response(response, pairs)

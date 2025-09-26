@@ -18,6 +18,14 @@ class AppConfig
     data.fetch("trade_settings")
   end
 
+  def context_candle_count
+    trade_settings.fetch("context_candle_count", trade_settings.fetch("candle_count", 120))
+  end
+
+  def context_intervals
+    trade_settings.fetch("context_intervals", [])
+  end
+
   def pairs
     data.fetch("pairs")
   end
