@@ -9,6 +9,7 @@
 - Feed Grok realized trade history, win/loss streaks, and fee-adjusted break-even levels so targets clear actual costs.
 - Review pair universe; consider excluding thin/low-priced assets (PEPE, SHIB, etc.) where tick size & fees erase small scalps.
 - Track and report aggregate P&L (realized/unrealized) so discrepancies between logs and account value are visible.
+- Define a tiered pair roster (core majors, rotating mid-caps) based on liquidity/volume; drop microcaps that bleed fees.
 - Enhance strategy inputs (e.g., realized P&L context, confidence weighting) to improve Grok-driven decisions.
 - Add risk controls and monitoring (circuit breakers, alerts, dashboards) to keep operations safe.
 - Build test/backtest harness to validate changes against historical data before going live.
