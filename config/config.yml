@@ -18,8 +18,8 @@ risk:
   stop_loss_short: -0.5
   stop_loss_long: -2.0
 trade_settings:
-  frequency: 60
-  candle_count: 120
+  frequency: 30
+  candle_count: 180
   candle_interval: "1min"
   context_candle_count: 96
   context_intervals:
