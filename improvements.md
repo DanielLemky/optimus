@@ -5,6 +5,10 @@
 - When syncing live balances, estimate entry price/time from recent trades or candles so logs don’t show `@ 0.0000` and P&L math stays meaningful.
 - Treat Grok `buy` signals without targets as invalid (re-request or downgrade to `hold`) so stored positions always include a profit objective.
 - Switch Grok signal ingestion to structured responses (JSON schema) instead of plain-text parsing for reliability.
+- Introduce signal hysteresis/cooldowns to prevent buy/sell flip-flops within minutes and absorb KuCoin fee drag.
+- Feed Grok realized trade history, win/loss streaks, and fee-adjusted break-even levels so targets clear actual costs.
+- Review pair universe; consider excluding thin/low-priced assets (PEPE, SHIB, etc.) where tick size & fees erase small scalps.
+- Track and report aggregate P&L (realized/unrealized) so discrepancies between logs and account value are visible.
 - Enhance strategy inputs (e.g., realized P&L context, confidence weighting) to improve Grok-driven decisions.
 - Add risk controls and monitoring (circuit breakers, alerts, dashboards) to keep operations safe.
 - Build test/backtest harness to validate changes against historical data before going live.
@@ -18,3 +22,7 @@
 6. Enhance signal strategy inputs (realized P&L context, confidence, sizing experiments).
 7. Add risk controls and monitoring (circuit breakers, alerts, dashboards).
 8. Build test/backtest harness to validate strategies and code changes offline.
+9. Add signal hysteresis/cooldowns and per-pair trade frequency guards to cut down on churn.
+10. Supply Grok with realized trade metrics and explicit fee thresholds when requesting targets.
+11. Evaluate/curate the tradable pair list to focus on assets where scalp edges exceed tick size and fee friction.
+12. Expose cumulative P&L dashboards (realized/unrealized) to reconcile logs with account value.
