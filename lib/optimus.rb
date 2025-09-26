@@ -1,4 +1,5 @@
 require "rufus-scheduler"
+require "set"
 require_relative "kucoin_client"
 require_relative "grok_client"
 require_relative "bot_logger"
@@ -24,6 +25,7 @@ class Optimus
     @market_data_service = MarketDataService.new(kucoin: @kucoin, config: @config, logger: @logger)
     @signal_service = SignalService.new(grok_client: @grok, config: @config, logger: @logger)
     @trade_executor = TradeExecutor.new(kucoin: @kucoin, config: @config, logger: @logger)
+    @dust_notified = Set.new
 
     @open_positions = @position_store.load(@config.pairs.keys)
     @logger.positions("Loaded positions: #{summarize_positions(@open_positions)}")
@@ -96,7 +98,10 @@ class Optimus
           end
         end
       else
-        @logger.warning("Ignoring #{pair} position during sync: #{available} at #{current_price} (#{position_value}) < $0.01 threshold")
+        unless @dust_notified.include?(pair)
+          @logger.info("Ignoring #{pair} position during sync: #{available} at #{current_price} (#{position_value}) < $0.01 threshold")
+          @dust_notified.add(pair)
+        end
       end
     end
 
@@ -118,6 +123,8 @@ class Optimus
             @open_positions[pair].clear
           end
         end
+      else
+        @dust_notified.delete(pair) if @dust_notified.include?(pair)
       end
     end
     persist_positions
