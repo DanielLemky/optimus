@@ -12,7 +12,7 @@ class GrokClient
   def analyze_market(data)
     prompt = build_prompt(data)
     body = {
-      model: "grok-2-1212",
+      model: "grok-4-fast-non-reasoning",
       messages: [{ role: "user", content: prompt }],
       max_tokens: 150
     }
