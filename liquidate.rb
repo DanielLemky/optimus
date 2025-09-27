@@ -5,13 +5,15 @@ require_relative "lib/position_store"
 require_relative "lib/kucoin_client"
 require_relative "lib/services/market_data_service"
 require_relative "lib/services/trade_executor"
+require_relative "lib/discord_notifier"
 
 config = AppConfig.new
 logger = BotLogger.new
 position_store = PositionStore.new(path: config.positions_path, logger: logger)
 kucoin = KucoinClient.new(logger: logger)
 market_data_service = MarketDataService.new(kucoin: kucoin, config: config, logger: logger)
-trade_executor = TradeExecutor.new(kucoin: kucoin, config: config, logger: logger)
+trade_notifier = DiscordNotifier.new(webhook_url: config.discord_trade_webhook_url, logger: logger)
+trade_executor = TradeExecutor.new(kucoin: kucoin, config: config, logger: logger, trade_notifier: trade_notifier)
 
 begin
   open_positions = position_store.load(config.pairs.keys)

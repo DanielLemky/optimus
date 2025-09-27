@@ -6,15 +6,17 @@
 - Configuration lives in `config/config.yml` (30s loop, 180 1‑min candles, multi-timeframe context, Grok prompt).
 - `liquidate.rb` liquidates all positions back to USDT at session end.
 
-## Grok Integration
-- Uses JSON schema responses; each buy requires a target (`buy@price`), otherwise signals downgrade to hold.
-- Payload includes trend, volume, higher-timeframe context, open positions with targets, plus realized P&L stats (win rate, recent P&L, streaks) per pair.
+-## Grok Integration
+- Three-phase pipeline per pair: (1) market examination (bias/support/resistance), (2) target zone construction, (3) execution advisory (buy/sell/hold + targets/stops).
+- All calls enforce JSON schemas; buy signals now require numeric targets and stops. Payloads include trend/volume context, per-pair target zones, positions, and realized P&L stats (win rate, streaks, recent P&L).
+- SignalService enforces ≥0.5% upside and ≥1:4 risk:reward before allowing buys; otherwise signals downgrade to HOLD.
 - Improvements backlog calls for fee-aware prompts, realized P&L context, signal hysteresis/cooldowns.
 
 ## KuCoin Trading
 - Orders reconciled via `get_order` to capture actual fill size/price; balances refreshed post-trade.
 - Dust positions (<$0.01 or below `min_size`) are now auto-cleared with one-time logging, so sub-size remnants stop triggering cycle warnings.
 - Current trade amount per position: 5 USDT; watch fee drag (0.1% per side).
+- Discord integrations: account value snapshots (`notifications.discord_webhook_url`), executed trades (`notifications.discord_trade_webhook_url`), and signal summaries (`notifications.discord_signal_webhook_url`).
 
 ## Observed Performance (Sep 26 run)
 - Account drifted ~‑0.8 USDT in ~100 min primarily from fees; 150 trades (~75 round trips).

@@ -1,8 +1,12 @@
+require "time"
+
 class TradeExecutor
-  def initialize(kucoin:, config:, logger: nil)
+  def initialize(kucoin:, config:, logger: nil, trade_notifier: nil)
     @kucoin = kucoin
     @config = config
     @logger = logger
+    @performance_stats = Hash.new { |hash, key| hash[key] = default_stats }
+    @trade_notifier = trade_notifier
   end
 
   def account_balances
@@ -39,6 +43,24 @@ class TradeExecutor
     updated
   end
 
+  def performance_snapshot
+    @performance_stats.transform_values do |stat|
+      total_trades = stat[:trades]
+      wins = stat[:wins]
+      win_rate = if total_trades.positive?
+                   (wins.to_f / total_trades * 100).round(2)
+                 else
+                   nil
+                 end
+
+      stat.merge(
+        win_rate: win_rate,
+        last_trade_at: stat[:last_trade_at]&.iso8601,
+        last_buy_at: stat[:last_buy_at]&.iso8601
+      )
+    end
+  end
+
   def liquidate_all(open_positions, balances: nil, market_data: nil)
     balances ||= account_balances
     updated = false
@@ -49,7 +71,7 @@ class TradeExecutor
       next unless positions.is_a?(Array) && positions.any? { |pos| pos[:amount].to_f.positive? }
 
       current_price = market_data&.dig(pair, :current_price)
-      sold = sell_positions(pair, open_positions, balances, current_price: current_price, reason: "liquidation")
+      sold = sell_positions(pair, open_positions, balances, current_price: current_price, reason: "liquidation", signal_info: nil)
       if sold
         updated = true
         balances = account_balances
@@ -80,8 +102,10 @@ class TradeExecutor
         unless target_price
           @logger&.warning("No target price supplied for #{pair} buy signal; storing position without explicit target")
         end
-        position = build_position_from_order(pair, order_id, current_price, target_price, estimated_amount)
+        stop_price = signal_info[:stop_price]
+        position = build_position_from_order(pair, order_id, current_price, target_price, estimated_amount, stop_price)
         open_positions[pair.to_s] << position
+        register_buy(pair, position)
         log_target = target_price ? " target=#{target_price}" : ""
         @logger&.info(
           "Buy order placed successfully for #{pair}: Order ID #{order_id}, Amount #{format('%.8f', position[:amount])} at #{format('%.6f', position[:entry_price])} (~#{usdt_amount} USDT)#{log_target}"
@@ -89,6 +113,7 @@ class TradeExecutor
         @logger&.trade(
           "BOUGHT -- #{position[:amount]} #{pair} at #{position[:entry_price]} (~#{usdt_amount} USDT)#{log_target}"
         )
+        notify_trade_buy(pair, position, target_price, stop_price, signal_info, usdt_amount)
         true
       else
         error_msg = response.parsed_response ? "#{response.parsed_response['code']} - #{response.parsed_response['msg']}" : "No response"
@@ -104,7 +129,7 @@ class TradeExecutor
   def execute_sell(pair, signal_info, current_price, open_positions, balances)
     return false unless should_sell?(signal_info, open_positions[pair.to_s])
 
-    sell_positions(pair, open_positions, balances, current_price: current_price, reason: "signal")
+    sell_positions(pair, open_positions, balances, current_price: current_price, reason: "signal", signal_info: signal_info)
   end
 
   def should_buy?(signal_info, positions)
@@ -138,7 +163,7 @@ class TradeExecutor
     target
   end
 
-  def build_position_from_order(pair, order_id, fallback_price, target_price, estimated_amount)
+  def build_position_from_order(pair, order_id, fallback_price, target_price, estimated_amount, stop_price)
     details = fetch_order_details(order_id)
     if details && details[:size].to_f.positive?
       amount = details[:size].to_f
@@ -148,6 +173,7 @@ class TradeExecutor
         entry_price: entry_price,
         amount: amount,
         target_price: target_price,
+        stop_price: stop_price,
         time: timestamp
       }
     else
@@ -156,6 +182,7 @@ class TradeExecutor
         entry_price: fallback_price,
         amount: estimated_amount,
         target_price: target_price,
+        stop_price: stop_price,
         time: Time.now
       }
     end
@@ -186,7 +213,7 @@ class TradeExecutor
     end
   end
 
-  def sell_positions(pair, open_positions, balances, current_price:, reason:)
+  def sell_positions(pair, open_positions, balances, current_price:, reason:, signal_info: nil)
     pair_str = pair.to_s
     positions = open_positions[pair_str]
     unless positions.is_a?(Array) && positions.any?
@@ -241,8 +268,12 @@ class TradeExecutor
         end
         total_pnl = positions.sum { |pos| calculate_pnl(sell_price, pos) }
         @logger&.info("Sell order placed successfully for #{pair} (#{reason}): Order ID #{order_id}, Amount #{total_amount} at #{sell_price}")
-        @logger&.trade("SOLD -- #{total_amount} #{pair} at #{sell_price} -- P&L: #{total_pnl} (#{reason})")
+        trade_message = "SOLD -- #{total_amount} #{pair} at #{sell_price} -- P&L: #{total_pnl} (#{reason})"
+        @logger&.trade(trade_message)
+        @logger&.info(trade_message)
         open_positions[pair_str].clear
+        register_sell(pair, total_pnl, total_amount, sell_price, reason)
+        notify_trade_sell(pair, total_amount, sell_price, total_pnl, reason, signal_info)
         true
       else
         error_msg = response.parsed_response ? "#{response.parsed_response['code']} - #{response.parsed_response['msg']}" : "No response"
@@ -263,5 +294,116 @@ class TradeExecutor
   rescue StandardError => e
     @logger&.warning("Unable to fetch current price for #{pair}: #{e.message}")
     0.0
+  end
+
+  def register_buy(pair, position)
+    stats = stats_for(pair)
+    stats[:entries] += 1
+    stats[:last_buy_at] = Time.now.utc
+    stats[:last_trade_amount] = position[:amount]
+    stats[:last_trade_price] = position[:entry_price]
+  end
+
+  def register_sell(pair, total_pnl, amount, price, reason)
+    stats = stats_for(pair)
+    stats[:realized_pnl] += total_pnl
+    stats[:trades] += 1
+    stats[:last_pnl] = total_pnl
+    stats[:last_trade_at] = Time.now.utc
+    stats[:last_trade_reason] = reason
+    stats[:last_trade_amount] = amount
+    stats[:last_trade_price] = price
+    stats[:volume] += amount.to_f * price.to_f
+
+    if total_pnl.positive?
+      stats[:wins] += 1
+      stats[:consecutive_wins] += 1
+      stats[:consecutive_losses] = 0
+    elsif total_pnl.negative?
+      stats[:losses] += 1
+      stats[:consecutive_losses] += 1
+      stats[:consecutive_wins] = 0
+    else
+      stats[:consecutive_wins] = 0
+      stats[:consecutive_losses] = 0
+    end
+  end
+
+  def stats_for(pair)
+    @performance_stats[pair.to_s]
+  end
+
+  def default_stats
+    {
+      realized_pnl: 0.0,
+      trades: 0,
+      wins: 0,
+      losses: 0,
+      consecutive_wins: 0,
+      consecutive_losses: 0,
+      last_pnl: nil,
+      last_trade_at: nil,
+      last_trade_reason: nil,
+      last_trade_amount: nil,
+      last_trade_price: nil,
+      volume: 0.0,
+      entries: 0,
+      last_buy_at: nil
+    }
+  end
+
+  def notify_trade_buy(pair, position, target_price, stop_price, signal_info, usdt_amount)
+    return unless @trade_notifier&.enabled?
+
+    lines = [
+      friendly_timestamp,
+      "**Trade Executed**",
+      "Pair: #{pair}",
+      "Side: BUY",
+      "Amount: #{format_decimal(position[:amount], 8)}",
+      "Price: #{format_decimal(position[:entry_price], 6)}",
+      "Notional: ≈#{format_decimal(usdt_amount, 2)} USDT",
+      "Target: #{target_price ? format_decimal(target_price, 4) : 'n/a'}",
+      "Stop: #{stop_price ? format_decimal(stop_price, 4) : 'n/a'}",
+      "Confidence: #{format_decimal(signal_info&.dig(:confidence), 2)}",
+      "Notes: #{extract_notes(signal_info)}"
+    ]
+
+    @trade_notifier.notify(lines.join("\n"))
+  end
+
+  def notify_trade_sell(pair, amount, price, pnl, reason, signal_info)
+    return unless @trade_notifier&.enabled?
+
+    lines = [
+      friendly_timestamp,
+      "**Trade Executed**",
+      "Pair: #{pair}",
+      "Side: SELL",
+      "Amount: #{format_decimal(amount, 8)}",
+      "Price: #{format_decimal(price, 6)}",
+      "P&L: #{format_decimal(pnl, 6)} USDT",
+      "Reason: #{reason}",
+      "Stop: #{format_decimal(signal_info&.dig(:stop_price), 4)}",
+      "Confidence: #{format_decimal(signal_info&.dig(:confidence), 2)}",
+      "Notes: #{extract_notes(signal_info)}"
+    ]
+
+    @trade_notifier.notify(lines.join("\n"))
+  end
+
+  def format_decimal(value, decimals)
+    return '-' if value.nil?
+    format("%.#{decimals}f", value.to_f)
+  end
+
+  def extract_notes(signal_info)
+    note = signal_info&.dig(:notes)
+    note = note.to_s.strip
+    note.empty? ? 'n/a' : note
+  end
+
+  def friendly_timestamp
+    Time.now.utc.strftime('%H:%M • %d %b %Y UTC')
   end
 end

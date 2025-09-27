@@ -5,20 +5,26 @@ Optimus is a KuCoin spot trading loop that outsources directional decisions to x
 ## High-Level Flow
 
 ```
-┌────────────┐   fetch candles    ┌────────────────────┐   build payload   ┌───────────────┐   buy/sell orders   ┌────────────┐
-│ KuCoin API │ ─────────────────▶ │ MarketDataService  │ ─────────────────▶ │ GrokClient    │ ───────────────────▶ │ KuCoin API │
-└────────────┘                    └────────────────────┘                    └───────────────┘                      └────────────┘
-       ▲                                   │                                         │                                   │
-       │  balances/orders                  │ enrich with positions                   │ JSON signals                     │ order fills
-       │                                   ▼                                         ▼                                   ▼
-┌────────────┐   reconcile/ persist   ┌────────────────────┐   send signals   ┌────────────────────┐   update state   ┌────────────┐
-│ KuCoin API │ ◀────────────────────── │ TradeExecutor      │ ◀─────────────── │ Optimus Orchestrator│ ───────────────▶ │ PositionStore│
-└────────────┘                        └────────────────────┘                  └────────────────────┘                  └────────────┘
+┌────────────┐   fetch candles    ┌────────────────────┐   market exam     ┌───────────────┐
+│ KuCoin API │ ─────────────────▶ │ MarketDataService  │ ────────────────▶ │ GrokClient    │
+└────────────┘                    └────────────────────┘                    └───────────────┘
+       ▲                                   │                                    │
+       │                                   │   target zone request               │ target zones
+       │                                   ▼                                    ▼
+┌────────────┐   buy/sell orders   ┌────────────────────┐   trade signals   ┌───────────────┐
+│ KuCoin API │ ◀────────────────── │ TradeExecutor      │ ◀─────────────── │ GrokClient    │
+└────────────┘                    └────────────────────┘                    └───────────────┘
+       ▲                                   │                                    │
+       │  balances/orders                  │ persist/update positions           │
+       │                                   ▼                                    ▼
+┌────────────┐                        ┌────────────────────┐                ┌────────────┐
+│ KuCoin API │ ◀────────────────────── │ Optimus Orchestrator│ ─────────────▶│ PositionStore│
+└────────────┘                        └────────────────────┘                └────────────┘
 ```
 
-1. `Optimus` scheduler drives the loop every `trade_settings.frequency` seconds.
-2. `MarketDataService` pulls fresh candles (primary + context intervals) per configured pair.
-3. `SignalService` adds open-position context and asks `GrokClient` for JSON-formatted signals.
+1. On boot, `SignalService` performs a one-time market examination per pair (expanded lookback) via Grok.
+2. Grok returns support/resistance context which seeds per-pair target zones.
+3. Each loop the bot refreshes target zones, then requests trade signals (buy/sell/hold + targets) using the latest price, target zones, positions, and performance stats.
 4. `TradeExecutor` places KuCoin orders, reconciles fills, refreshes balances, and mutates in-memory positions.
 5. `Optimus` persists positions, syncs against live balances, and logs account value snapshots.
 
@@ -27,9 +33,10 @@ Optimus is a KuCoin spot trading loop that outsources directional decisions to x
 - `run.rb` — entrypoint; loads `.env`, instantiates `Optimus`, and starts the scheduler.
 - `lib/optimus.rb` — orchestrator managing the cadence, market-data fetch, signal fetch, trade execution, syncing, and logging.
 - `lib/services/market_data_service.rb` — candle retrieval + trend/volatility analytics with optional higher-timeframe snapshots.
-- `lib/services/signal_service.rb` — prepares Grok payloads (market stats + significant open positions + realized P&L stats) and normalizes responses.
+- `lib/services/signal_service.rb` — orchestrates the three Grok phases (market exam, target zones, execution signals) using market stats, position context, and realized P&L metrics.
 - `lib/grok_client.rb` — Grok API wrapper enforcing JSON-schema responses, handling missing targets, and logging decisions.
-- `lib/services/trade_executor.rb` — KuCoin trading CRUD: balance reads, buy/sell execution, liquidation, order-detail reconciliation.
+- `lib/services/trade_executor.rb` — KuCoin trading CRUD: balance reads, buy/sell execution, liquidation, order-detail reconciliation, Discord trade alerts.
+- `lib/discord_notifier.rb` — lightweight Discord webhook helper for streaming balance snapshots and trade alerts.
 - `lib/position_store.rb` — JSON-backed persistence for open positions (`positions.json`).
 - `lib/kucoin_client.rb` — KuCoin REST wrapper (candles, balances, orders, symbol rules) with request signing.
 - `lib/app_config.rb` — typed accessors for `config/config.yml` (pairs, trade sizing, prompt, positions path).
@@ -44,6 +51,9 @@ Key sections:
 - `pairs` — roster of tradable symbols (hash keys; commented entries stay out of the loop).
 - `risk` — static profit/stop targets used downstream when composing prompts/results.
 - `trade_settings` — loop frequency, candle counts, and context intervals used for both market data and Grok prompt metadata.
+- `notifications.discord_webhook_url` — optional Discord webhook for account value updates (blank to disable).
+- `notifications.discord_trade_webhook_url` — optional Discord webhook for executed trade alerts.
+- `notifications.discord_signal_webhook_url` — optional Discord webhook for signal summaries/explanations.
 - `grok_settings.prompt` — template interpolated with market stats before each API call. Includes the JSON schema instructions.
 
 Positions persist to `positions.json` (path overridden via `positions_path` if needed). The bot expects KuCoin/Grok credentials in the environment (`KUCOIN_API_KEY`, `KUCOIN_API_SECRET`, `KUCOIN_API_PASSPHRASE`, `GROK_API_KEY`). Use `.env` for local runs.
@@ -51,12 +61,14 @@ Positions persist to `positions.json` (path overridden via `positions_path` if n
 ## Trading Loop Lifecycle
 
 1. **Warmup**: constructor loads `positions.json`, syncs with KuCoin balances (clearing dust below $0.01/min_size), and writes a fresh snapshot.
-2. **Heartbeat** (`analyze_all_pairs`):
-   - Pull market snapshots, fold in realized performance stats, and build the Grok request payload.
-   - Call Grok for signals; fallback to HOLDs if the response is malformed or missing targets.
+2. **Market Examination**: immediately after sync, each pair is examined by Grok (one API call per pair) across intraday and multi-hour context to capture bias/support/resistance.
+3. **Target Zone Construction**: Grok consumes the exam output plus fresh candles to return structured support/resistance “zones” per pair.
+4. **Heartbeat** (`analyze_all_pairs`):
+   - Pull market snapshots and refresh target zones.
+   - Build per-pair payloads with current price, zones, positions, and realized P&L streaks; Grok replies with buy/sell/hold + targets/stops.
    - Check USDT balance; skip trading if below `trade_amount_usdt`.
-   - Execute buys (max 3 per pair) and sells based on signals, reloading balances after each order.
-   - Persist new positions, resync with KuCoin, and log account value + cycle summary.
+   - Execute buys (max 3 per pair) and sells based on signals, enforcing ≥0.5% upside and ≥1:4 risk:reward for new positions, reloading balances after each order.
+   - Persist new positions, resync with KuCoin, log account value (and mirror to Discord if configured).
 
 3. **Reconciliation**: `sync_positions_with_kucoin` inspects live balances, refreshes entry price/timestamps from latest candles, and reconciles drift or dust each cycle.
 4. **Logging**: `BotLogger` mirrors key events to console and files (`optimus.log`, `trades.csv`, `signals.log`, `positions.log`, `account_value.log`, `grok_decisions.log`).

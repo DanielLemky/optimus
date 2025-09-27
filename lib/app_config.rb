@@ -35,11 +35,39 @@ class AppConfig
   end
 
   def grok_prompt
-    grok_settings.fetch("prompt")
+    grok_signal_prompt
+  end
+
+  def grok_market_exam_prompt
+    grok_settings.fetch("market_exam_prompt")
+  end
+
+  def grok_target_zone_prompt
+    grok_settings.fetch("target_zone_prompt")
+  end
+
+  def grok_signal_prompt
+    grok_settings.fetch("signal_prompt")
   end
 
   def positions_path
     data.fetch("positions_path", "positions.json")
+  end
+
+  def notifications
+    data.fetch("notifications", {})
+  end
+
+  def discord_webhook_url
+    notifications.fetch("discord_webhook_url", nil)
+  end
+
+  def discord_trade_webhook_url
+    notifications.fetch("discord_trade_webhook_url", nil)
+  end
+
+  def discord_signal_webhook_url
+    notifications.fetch("discord_signal_webhook_url", nil)
   end
 
   def [](key)
