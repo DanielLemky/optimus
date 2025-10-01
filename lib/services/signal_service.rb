@@ -27,7 +27,11 @@ class SignalService
       exam_summary = market_exam_results[pair_str]
       summary = target_zone_summary(pair, info, exam_summary)
       response = @grok.target_zones(pair: pair, payload: { summary: summary, total_minutes: total_minutes })
-      acc[pair_str] = normalize_target_zones(response) if response
+      next unless response
+
+      target_data = normalize_target_zones(response)
+      target_data[:bias] = determine_primary_bias(info)
+      acc[pair_str] = target_data
     end
   end
 
@@ -57,7 +61,7 @@ class SignalService
   private
 
   def default_signal
-    { action: "hold", target_price: nil, confidence: nil, notes: nil }
+    { action: "hold", target_price: nil, stop_price: nil, confidence: nil, notes: nil }
   end
 
   def base_total_minutes
@@ -107,12 +111,31 @@ class SignalService
                 else
                   "Exam bias: unknown"
                 end
+    candles = Array(info[:candles])
+    recent_candles = candles.last(30)
+    range_high = recent_candles.map { |c| safe_number(c[:high]) }.max
+    range_low = recent_candles.map { |c| safe_number(c[:low]) }.min
+    candle_lines = recent_candles.map do |candle|
+      time = candle[:time].respond_to?(:utc) ? candle[:time].utc.strftime('%H:%M') : candle[:time].to_s
+      format(
+        "%s O%.4f H%.4f L%.4f C%.4f V%.2f",
+        time,
+        safe_number(candle[:open]),
+        safe_number(candle[:high]),
+        safe_number(candle[:low]),
+        safe_number(candle[:close]),
+        safe_number(candle[:volume])
+      )
+    end
     <<~TEXT
       Pair: #{pair}
       Primary: #{primary}
       #{exam_line}
       Higher Timeframes:
       #{context_lines.join("\n")}
+      1m Range High: #{range_high ? format('%.6f', range_high) : 'n/a'}, Range Low: #{range_low ? format('%.6f', range_low) : 'n/a'}
+      Recent 1m Candles (latest 30):
+      #{candle_lines.join("\n")}
     TEXT
   end
 
@@ -161,6 +184,13 @@ class SignalService
       safe_number(info[:current_price]),
       safe_number(info[:volume_change])
     )
+  end
+
+  def determine_primary_bias(info)
+    trend = safe_number(info[:trend])
+    volatility = safe_number(info[:volatility])
+    return "neutral" if trend.abs < 0.1 || volatility < 0.2
+    trend.positive? ? "bullish" : "bearish"
   end
 
   def post_process_decision(pair, decision, current_price, target_info)

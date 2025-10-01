@@ -18,6 +18,18 @@ class AppConfig
     data.fetch("trade_settings")
   end
 
+  def market_exam_settings
+    data.fetch("market_exam_settings", {})
+  end
+
+  def market_exam_interval
+    market_exam_settings.fetch("interval", "1hour")
+  end
+
+  def market_exam_candle_count
+    market_exam_settings.fetch("candle_count", 96)
+  end
+
   def context_candle_count
     trade_settings.fetch("context_candle_count", trade_settings.fetch("candle_count", 120))
   end
@@ -68,6 +80,10 @@ class AppConfig
 
   def discord_signal_webhook_url
     notifications.fetch("discord_signal_webhook_url", nil)
+  end
+
+  def discord_alert_webhook_url
+    notifications.fetch("discord_alert_webhook_url", nil)
   end
 
   def [](key)

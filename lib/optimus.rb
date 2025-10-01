@@ -22,7 +22,8 @@ class Optimus
     @logger = logger || BotLogger.new
     @position_store = position_store || PositionStore.new(path: @config.positions_path, logger: @logger)
     @kucoin = kucoin_client || KucoinClient.new(logger: @logger)
-    @grok = grok_client || GrokClient.new(config: @config, logger: @logger)
+    @discord_alert_notifier = DiscordNotifier.new(webhook_url: @config.discord_alert_webhook_url, logger: @logger)
+    @grok = grok_client || GrokClient.new(config: @config, logger: @logger, alert_notifier: @discord_alert_notifier)
     @market_data_service = MarketDataService.new(kucoin: @kucoin, config: @config, logger: @logger)
     @signal_service = SignalService.new(grok_client: @grok, config: @config, logger: @logger)
     @discord_notifier = DiscordNotifier.new(webhook_url: @config.discord_webhook_url, logger: @logger)
@@ -59,7 +60,7 @@ class Optimus
     market_data = @market_data_service.fetch_all
     update_target_zones(market_data)
     signals = generate_signals(market_data)
-    log_signal_summary(signals)
+    log_signal_summary(signals, market_data)
     execute_signals(signals, market_data)
     sync_positions_with_kucoin
     log_account_value
@@ -67,13 +68,14 @@ class Optimus
   end
 
   def perform_initial_analysis
-    market_data = @market_data_service.fetch_all
-    @market_exam_results = @signal_service.perform_market_exam(market_data) || {}
+    primary_data = @market_data_service.fetch_all
+    high_tf_data = @market_data_service.fetch_interval(@config.market_exam_interval, @config.market_exam_candle_count, include_candles: true)
+    @market_exam_results = @signal_service.perform_market_exam(high_tf_data) || {}
     log_market_exam_results(@market_exam_results)
-    update_target_zones(market_data)
-    signals = generate_signals(market_data)
-    log_signal_summary(signals, prefix: "Initial signals")
-    execute_signals(signals, market_data)
+    update_target_zones(primary_data)
+    signals = generate_signals(primary_data)
+    log_signal_summary(signals, primary_data, prefix: "Initial signals")
+    execute_signals(signals, primary_data)
   rescue StandardError => e
     @logger&.error("Initial analysis failed: #{e.message}")
   end
@@ -105,8 +107,12 @@ class Optimus
     trade_amount = @config.trade_amount_usdt
     @logger.info("USDT balance before trades: #{usdt_balance}")
     if usdt_balance < trade_amount
-      @logger.warning("Insufficient USDT balance: #{usdt_balance} < #{trade_amount} - Skipping trades")
-      return
+      @logger.warning("Insufficient USDT balance: #{usdt_balance} < #{trade_amount} - Skipping new buys")
+      signals = signals.transform_values do |data|
+        next data unless data[:action] == "buy"
+
+        data.merge(action: "hold", target_price: nil, stop_price: nil, notes: [data[:notes], "blocked (low USDT)"].compact.join(' | '))
+      end
     end
     positions_updated = @trade_executor.execute(signals, market_data, @open_positions, balances: balances)
     if positions_updated
@@ -152,16 +158,17 @@ class Optimus
     @logger.info("Target zones refreshed for #{zones.length} pairs")
   end
 
-  def log_signal_summary(signals, prefix: "Signals")
+  def log_signal_summary(signals, market_data, prefix: "Signals")
     return if signals.nil? || signals.empty?
 
     summary = signals.map do |pair, data|
       action = data[:action]
       target = data[:target_price] ? format('%.4f', data[:target_price]) : "-"
+      stop = data[:stop_price] ? format('%.4f', data[:stop_price]) : "-"
       confidence = data[:confidence] ? format('%.2f', data[:confidence]) : "-"
       note = data[:notes]&.to_s&.strip
       note_clause = note&.empty? ? "" : " reason='#{note}'"
-      "#{pair}: #{action.upcase} tgt=#{target} conf=#{confidence}#{note_clause}"
+      "#{pair}: #{action.upcase} tgt=#{target} stop=#{stop} conf=#{confidence}#{note_clause}"
     end
     message = "#{prefix} → #{summary.join(' | ')}"
     @logger.signals(message)
@@ -186,26 +193,31 @@ class Optimus
 
     if @discord_signal_notifier&.enabled?
       timestamp = friendly_timestamp
-      overview_lines = [
-        timestamp,
-        "**#{prefix} Overview**",
-        "Counts: #{counts_summary}",
-        "Average confidence: #{avg_conf}"
-      ]
-      @discord_signal_notifier.notify(overview_lines.join("\n"))
+      position_lines = []
 
-      signals.each do |pair, data|
-        pair_lines = [
-          timestamp,
-          "**#{prefix} #{pair}**",
-          "Action: #{data[:action].to_s.upcase}",
-          "Target: #{format_decimal(data[:target_price], 4)}",
-          "Confidence: #{format_decimal(data[:confidence], 2)}"
-        ]
-        note = data[:notes]&.to_s&.strip
-        pair_lines << "Notes: #{note}" if note && !note.empty?
-        @discord_signal_notifier.notify(pair_lines.join("\n"))
+      @open_positions.each do |pair, positions|
+        next unless positions.is_a?(Array) && positions.any?
+        current_price = market_data[pair]&.dig(:current_price)
+
+        positions.each do |pos|
+          entry = pos[:entry_price]
+          target = pos[:target_price]
+          amount = pos[:amount]
+          pnl = if current_price && entry
+                  (current_price - entry.to_f) * amount.to_f
+                end
+
+          position_lines << "#{pair}: current #{format_decimal(current_price, 4)}, entry #{format_decimal(entry, 4)}, target #{format_decimal(target, 4)}, amount #{format_decimal(amount, 4)}, P&L #{format_decimal(pnl, 4)} USDT"
+        end
       end
+
+      message = if position_lines.empty?
+                  [timestamp, "**Current Positions**", "None"].join("\n")
+                else
+                  [timestamp, "**Current Positions**", position_lines.join("\n")].join("\n")
+                end
+
+      @discord_signal_notifier.notify(message)
     end
   end
 

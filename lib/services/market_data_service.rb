@@ -23,6 +23,12 @@ class MarketDataService
     end
   end
 
+  def fetch_interval(interval, count, include_candles: true)
+    @config.pairs.keys.each_with_object({}) do |pair, acc|
+      acc[pair] = snapshot_for(pair, interval, count, include_candles: include_candles)
+    end
+  end
+
   private
 
   def fetch_pair_snapshot(pair, trade_settings, context_intervals, context_count)

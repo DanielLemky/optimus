@@ -6,10 +6,11 @@ class GrokClient
 
   attr_reader :logger
 
-  def initialize(config:, api_key: nil, logger: nil)
+  def initialize(config:, api_key: nil, logger: nil, alert_notifier: nil)
     @config = config
     @api_key = api_key || ENV["GROK_API_KEY"]
     @logger = logger
+    @alert_notifier = alert_notifier
     raise "Missing Grok API key" unless @api_key
   end
 
@@ -83,6 +84,7 @@ class GrokClient
     )
 
     unless response.success?
+      handle_failed_response(stage, pair, response)
       raise "Grok API error: #{response.code} - #{response.body}"
     end
 
@@ -97,6 +99,7 @@ class GrokClient
     nil
   rescue StandardError => e
     @logger&.error("Grok #{stage} failed for #{pair}: #{e.message}")
+    handle_standard_error(stage, pair, e)
     nil
   end
 
@@ -209,6 +212,34 @@ class GrokClient
         }
       }
     }
+  end
+
+  def handle_failed_response(stage, pair, response)
+    body_text = response.body.to_s
+    notify_credit_issue(stage, pair, response.code.to_i, body_text)
+  end
+
+  def handle_standard_error(stage, pair, error)
+    message = error.message.to_s
+    notify_credit_issue(stage, pair, nil, message)
+  end
+
+  def notify_credit_issue(stage, pair, code, message)
+    return unless @alert_notifier&.enabled?
+
+    text = message.to_s.downcase
+    return unless text.include?("insufficient") || text.include?("credit") || code == 402
+
+    timestamp = Time.now.utc.strftime('%H:%M • %d %b %Y UTC')
+    payload = [
+      timestamp,
+      "**Grok Credit Alert**",
+      "Stage: #{stage}",
+      (pair ? "Pair: #{pair}" : nil),
+      (code ? "Code: #{code}" : nil),
+      "Message: #{message}"
+    ].compact.join("\n")
+    @alert_notifier.notify(payload)
   end
 
   class MissingTargetsError < StandardError

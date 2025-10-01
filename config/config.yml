@@ -21,16 +21,16 @@ trade_settings:
   frequency: 60
   candle_count: 180
   candle_interval: "1min"
-  context_candle_count: 96
-  context_intervals:
-    - "15min"
-    - "30min"
-    - "1hour"
-    - "6hour"
+  context_candle_count: 0
+  context_intervals: []
+market_exam_settings:
+  interval: "1hour"
+  candle_count: 120
 notifications:
   discord_webhook_url: "https://discord.com/api/webhooks/1421205792551469066/dt93DgOvqgd0CGvjq-SxdEE6BFXuQRr5qRyLjSGNQrOzpc3ouTA_sJmo2-KAg-FF59dk"
   discord_trade_webhook_url: "https://discord.com/api/webhooks/1421207705745489972/OiVgMDpVEmilvQvt8Jsv_EhMspQmfQ-tLHpWyKzwoJfTaqZ6Hd7RoNdGZAqdQzbLLGNi"
   discord_signal_webhook_url: "https://discord.com/api/webhooks/1421208431616065556/goqEEBfa4hPOw1aHrcDs2b0yK5frWFP8jYusve1EAQF9sPAa7SHgoAuvQ_wCaPBah3-h"
+  discord_alert_webhook_url: "https://discord.com/api/webhooks/1422799405756579967/JMdTXELJnKLg9jdwHEgqazUqUucBSBT9lxgOqXBhLampzJpq1ZHp8UcnOB7CxAs08NTk"
 grok_settings:
   market_exam_prompt: "You are the Quant Market Examiner. Review the supplied market snapshot for %{pair}. Evaluate intraday structure across multiple timeframes (1m candles over %{total_minutes} minutes plus any higher-timeframe summaries). Identify directional bias, key support and resistance levels, and notable volatility/momentum shifts. Respond strictly as JSON matching this schema: {\"pair\":\"PAIR\",\"bias\":\"bullish|bearish|neutral\",\"support_levels\":[NUMBER,...],\"resistance_levels\":[NUMBER,...],\"volatility\":\"TEXT\",\"momentum\":\"TEXT\",\"notes\":\"TEXT\"}. Provide 2-4 levels per side when possible. Keep `notes` to a single concise sentence. No prose outside the JSON.\n\n%{data_str}"
   target_zone_prompt: "You are the Range Architect. Using the prior market examination summary and the latest price context for %{pair}, define actionable target zones. Current price zones can also be included as targets. The zones you define will provide context for the Execution Advisor to determine whether to buy, sell, hold, or wait. Respond strictly as JSON matching: {\"pair\":\"PAIR\",\"bias\":\"bullish|bearish|neutral\",\"support_zones\":[{\"level\":NUMBER,\"confidence\":NUMBER,\"reason\":\"TEXT\"}],\"resistance_zones\":[{\"level\":NUMBER,\"confidence\":NUMBER,\"reason\":\"TEXT\"}],\"notes\":\"TEXT\"}. Confidence is between 0 and 1. Keep zones sorted from nearest to furthest from current price. Keep `reason` and `notes` to short phrases.\n\n%{data_str}"

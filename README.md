@@ -50,10 +50,12 @@ Key sections:
 - `trade_amount_usdt` — per-trade notional (currently 5 USDT).
 - `pairs` — roster of tradable symbols (hash keys; commented entries stay out of the loop).
 - `risk` — static profit/stop targets used downstream when composing prompts/results.
-- `trade_settings` — loop frequency, candle counts, and context intervals used for both market data and Grok prompt metadata.
+- `trade_settings` — loop frequency, candle counts, and context intervals used for the primary 1-minute scalping feed (currently 180 minutes ≈ 3 hours).
+- `market_exam_settings` — higher-timeframe interval/candle count used once at session start to anchor support/resistance (currently 1-hour × 120 candles ≈ 5 days).
 - `notifications.discord_webhook_url` — optional Discord webhook for account value updates (blank to disable).
 - `notifications.discord_trade_webhook_url` — optional Discord webhook for executed trade alerts.
 - `notifications.discord_signal_webhook_url` — optional Discord webhook for signal summaries/explanations.
+- `notifications.discord_alert_webhook_url` — optional Discord webhook for Grok credit/alert messages.
 - `grok_settings.prompt` — template interpolated with market stats before each API call. Includes the JSON schema instructions.
 
 Positions persist to `positions.json` (path overridden via `positions_path` if needed). The bot expects KuCoin/Grok credentials in the environment (`KUCOIN_API_KEY`, `KUCOIN_API_SECRET`, `KUCOIN_API_PASSPHRASE`, `GROK_API_KEY`). Use `.env` for local runs.
