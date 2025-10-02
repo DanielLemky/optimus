@@ -119,6 +119,7 @@ class Optimus
       persist_positions
       @logger.positions("Updated positions: #{summarize_positions(@open_positions)}")
     end
+    adjust_trailing_stops(market_data)
   end
 
   def hold_all_pairs
@@ -193,33 +194,7 @@ class Optimus
 
     if @discord_signal_notifier&.enabled?
       timestamp = friendly_timestamp
-      blocks = []
-
-      @open_positions.each do |pair, positions|
-        next unless positions.is_a?(Array) && positions.any?
-        current_price = market_data[pair]&.dig(:current_price)
-
-        positions.each do |pos|
-          entry = pos[:entry_price]
-          target = pos[:target_price]
-          stop = pos[:stop_price]
-          amount = pos[:amount]
-          pnl = if current_price && entry
-                  (current_price - entry.to_f) * amount.to_f
-                end
-
-          block = [
-            "#{pair}",
-            "current: #{format_decimal(current_price, 4)}",
-            "entry: #{format_decimal(entry, 4)}",
-            "target: #{format_decimal(target, 4)}",
-            "stop: #{format_decimal(stop, 4)}",
-            "amount: #{format_decimal(amount, 4)}",
-            "P&L: #{format_decimal(pnl, 4)} USDT"
-          ].join("\n")
-          blocks << block
-        end
-      end
+      blocks = build_position_blocks(market_data)
 
       message = if blocks.empty?
                   [timestamp, "**Current Positions**", "None"].join("\n\n")
@@ -378,19 +353,17 @@ class Optimus
   end
 
   def summarize_positions(positions_hash)
-    summary = positions_hash.each_with_object([]) do |(pair, positions), acc|
+    blocks = []
+    positions_hash.each do |pair, positions|
       next unless positions.is_a?(Array) && positions.any?
-
-      total_amount = positions.sum { |pos| pos[:amount].to_f }
-      avg_entry = average_entry_price(positions)
-      target = positions.first[:target_price]
-      stop = positions.first[:stop_price]
-      target_str = target ? " target #{format('%.4f', target)}" : ""
-      stop_str = stop ? " stop #{format('%.4f', stop)}" : ""
-      acc << "#{pair}: #{format('%.6f', total_amount)} @ #{format('%.4f', avg_entry)}#{target_str}#{stop_str}"
+      positions.each do |pos|
+        blocks << position_log_block(pair, pos, nil)
+      end
     end
 
-    summary.empty? ? "none" : summary.join(" | ")
+    return "none" if blocks.empty?
+
+    blocks.join("\n")
   end
 
   def average_entry_price(positions)
@@ -401,6 +374,40 @@ class Optimus
       pos[:amount].to_f * (pos[:entry_price] || 0).to_f
     end
     weighted_sum / total_amount
+  end
+
+  def build_position_blocks(market_data)
+    @open_positions.each_with_object([]) do |(pair, positions), acc|
+      next unless positions.is_a?(Array) && positions.any?
+      current_price = market_data[pair]&.dig(:current_price)
+
+      positions.each do |pos|
+        pnl = if current_price && pos[:entry_price]
+                (current_price - pos[:entry_price].to_f) * pos[:amount].to_f
+              end
+
+        acc << position_log_block(pair, pos.merge(current_price: current_price, current_pnl: pnl), current_price)
+      end
+    end
+  end
+
+  def position_log_block(pair, position, current_price_override)
+    current = current_price_override || position[:current_price]
+    entry = position[:entry_price]
+    target = position[:target_price]
+    stop = position[:stop_price]
+    amount = position[:amount]
+    pnl = position[:current_pnl]
+
+    [
+      "#{pair}",
+      "  current: #{format_decimal(current, 4)}",
+      "  entry: #{format_decimal(entry, 4)}",
+      "  target: #{format_decimal(target, 4)}",
+      "  stop: #{format_decimal(stop, 4)}",
+      "  amount: #{format_decimal(amount, 4)}",
+      "  P&L: #{format_decimal(pnl, 4)} USDT"
+    ].join("\n")
   end
 
   def log_cycle_summary
@@ -439,5 +446,29 @@ class Optimus
   def format_decimal(value, decimals)
     return 'n/a' if value.nil?
     format("%.#{decimals}f", value.to_f)
+  end
+
+  def adjust_trailing_stops(market_data)
+    @open_positions.each do |pair, positions|
+      info = market_data[pair]
+      next unless info
+      current_price = info[:current_price].to_f
+      next unless current_price.positive?
+
+      positions.each do |pos|
+        entry = pos[:entry_price].to_f
+        target = pos[:target_price].to_f
+        next if entry.zero? || target.zero?
+
+        halfway = entry + (target - entry) * 0.5
+        next unless current_price >= halfway
+
+        if pos[:stop_price].nil? || pos[:stop_price] < entry
+          pos[:stop_price] = entry
+          pos[:notes] = [pos[:notes], 'stop moved to entry'].compact.join(' | ')
+          @logger&.info("Trailing stop adjusted to entry for #{pair} at #{entry}")
+        end
+      end
+    end
   end
 end
