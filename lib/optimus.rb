@@ -193,7 +193,7 @@ class Optimus
 
     if @discord_signal_notifier&.enabled?
       timestamp = friendly_timestamp
-      position_lines = []
+      blocks = []
 
       @open_positions.each do |pair, positions|
         next unless positions.is_a?(Array) && positions.any?
@@ -202,19 +202,29 @@ class Optimus
         positions.each do |pos|
           entry = pos[:entry_price]
           target = pos[:target_price]
+          stop = pos[:stop_price]
           amount = pos[:amount]
           pnl = if current_price && entry
                   (current_price - entry.to_f) * amount.to_f
                 end
 
-          position_lines << "#{pair}: current #{format_decimal(current_price, 4)}, entry #{format_decimal(entry, 4)}, target #{format_decimal(target, 4)}, amount #{format_decimal(amount, 4)}, P&L #{format_decimal(pnl, 4)} USDT"
+          block = [
+            "#{pair}",
+            "current: #{format_decimal(current_price, 4)}",
+            "entry: #{format_decimal(entry, 4)}",
+            "target: #{format_decimal(target, 4)}",
+            "stop: #{format_decimal(stop, 4)}",
+            "amount: #{format_decimal(amount, 4)}",
+            "P&L: #{format_decimal(pnl, 4)} USDT"
+          ].join("\n")
+          blocks << block
         end
       end
 
-      message = if position_lines.empty?
-                  [timestamp, "**Current Positions**", "None"].join("\n")
+      message = if blocks.empty?
+                  [timestamp, "**Current Positions**", "None"].join("\n\n")
                 else
-                  [timestamp, "**Current Positions**", position_lines.join("\n")].join("\n")
+                  [timestamp, "**Current Positions**", blocks.join("\n\n")].join("\n\n")
                 end
 
       @discord_signal_notifier.notify(message)

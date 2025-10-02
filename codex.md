@@ -7,7 +7,7 @@
 - `liquidate.rb` liquidates all positions back to USDT at session end.
 
 -## Grok Integration
-- Three-phase pipeline per pair: (1) market examination (bias/support/resistance), (2) target zone construction, (3) execution advisory (buy/sell/hold + targets/stops).
+- Three-phase pipeline per pair: (1) market examination (bias/support/resistance using 1h × 120 candles ~5 days), (2) target zone construction, (3) execution advisory (buy/sell/hold + targets/stops off the 1m × 180-candle feed).
 - All calls enforce JSON schemas; buy signals now require numeric targets and stops. Payloads include trend/volume context, per-pair target zones, positions, and realized P&L stats (win rate, streaks, recent P&L).
 - SignalService enforces ≥0.5% upside and ≥1:4 risk:reward before allowing buys; otherwise signals downgrade to HOLD.
 - Improvements backlog calls for fee-aware prompts, realized P&L context, signal hysteresis/cooldowns.
